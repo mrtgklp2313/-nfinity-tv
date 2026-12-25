@@ -38,8 +38,58 @@ jobs:
 
       - name: Configure AdMob test app ID
         run: |
-          sed -i '/<application/a\        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/>' android/app/src/main/AndroidManifest.xml
-          sed -i '/<manifest/a\    <uses-permission android:name="android.permission.INTERNET"/>' android/app/src/main/AndroidManifest.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          android_ns = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android_ns)
+
+          tree = ET.parse(manifest_path)
+          manifest = tree.getroot()
+          application = manifest.find("application")
+          if application is None:
+              raise ValueError("AndroidManifest.xml is missing its application element")
+
+          internet_permission = "android.permission.INTERNET"
+          if not any(
+              permission.get(f"{{{android_ns}}}name") == internet_permission
+              for permission in manifest.findall("uses-permission")
+          ):
+              manifest.insert(
+                  list(manifest).index(application),
+                  ET.Element(
+                      "uses-permission",
+                      {f"{{{android_ns}}}name": internet_permission},
+                  ),
+              )
+
+          app_id_name = "com.google.android.gms.ads.APPLICATION_ID"
+          app_id_value = "ca-app-pub-3940256099942544~3347511713"
+          metadata = application.findall("meta-data")
+          app_id_entries = [
+              entry
+              for entry in metadata
+              if entry.get(f"{{{android_ns}}}name") == app_id_name
+          ]
+          if app_id_entries:
+              app_id_entries[0].set(f"{{{android_ns}}}value", app_id_value)
+              for duplicate in app_id_entries[1:]:
+                  application.remove(duplicate)
+          else:
+              ET.SubElement(
+                  application,
+                  "meta-data",
+                  {
+                      f"{{{android_ns}}}name": app_id_name,
+                      f"{{{android_ns}}}value": app_id_value,
+                  },
+              )
+
+          tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+          ET.parse(manifest_path)
+          PY
 
       - name: Install dependencies
         run: flutter pub get
