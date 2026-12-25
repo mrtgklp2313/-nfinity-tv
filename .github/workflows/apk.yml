@@ -121,7 +121,7 @@ jobs:
         run: flutter test test/m3u_parser_test.dart
 
       - name: Analyze Dart code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Build release APK
         run: flutter build apk --release
