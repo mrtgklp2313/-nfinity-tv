@@ -4,6 +4,7 @@ import 'dart:html' as html;
 import 'playlist_loader_stub.dart';
 
 const _maxPlaylistBytes = 5 * 1024 * 1024;
+const _requestTimeout = Duration(seconds: 20);
 
 Future<String> loadPlaylist(Uri uri) async {
   try {
@@ -11,8 +12,7 @@ Future<String> loadPlaylist(Uri uri) async {
       uri.toString(),
       method: 'GET',
       responseType: 'text',
-      timeout: 20000,
-    );
+    ).timeout(_requestTimeout);
     final status = request.status ?? 0;
     if (status < 200 || status >= 300) {
       throw PlaylistLoadException(

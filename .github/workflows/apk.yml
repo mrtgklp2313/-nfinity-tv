@@ -36,6 +36,9 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.example .
 
+      - name: Remove generated sample widget test
+        run: python -c "from pathlib import Path; Path('test/widget_test.dart').unlink(missing_ok=True)"
+
       - name: Set Android SDK requirements
         run: |
           python - <<'PY'

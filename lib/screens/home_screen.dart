@@ -81,7 +81,7 @@ class _HomeScreenState extends State<HomeScreen>
       adUnitId: 'ca-app-pub-3940256099942544/6300978111',
       listener: BannerAdListener(
         onAdLoaded: (loadedAd) {
-          if (mounted) {
+          if (mounted && loadedAd is BannerAd) {
             setState(() => _bannerAd = loadedAd);
           } else {
             loadedAd.dispose();
