@@ -59,6 +59,42 @@ jobs:
           build_file.write_text(content)
           PY
 
+      - name: Enable secure window and Android TV features
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          from textwrap import dedent
+
+          activity_files = list(
+              Path("android/app/src/main/kotlin").rglob("MainActivity.kt")
+          )
+          if len(activity_files) != 1:
+              raise ValueError(f"Expected one MainActivity.kt, found {len(activity_files)}")
+          activity_file = activity_files[0]
+          source = activity_file.read_text()
+          package = re.search(r"^package\s+([\w.]+)", source, re.MULTILINE)
+          if package is None:
+              raise ValueError(f"Could not find package declaration in {activity_file}")
+          activity_file.write_text(dedent(f"""\
+          package {package.group(1)}
+
+          import android.os.Bundle
+          import android.view.WindowManager
+          import io.flutter.embedding.android.FlutterActivity
+
+          class MainActivity : FlutterActivity() {{
+              override fun onCreate(savedInstanceState: Bundle?) {{
+                  super.onCreate(savedInstanceState)
+                  window.setFlags(
+                      WindowManager.LayoutParams.FLAG_SECURE,
+                      WindowManager.LayoutParams.FLAG_SECURE
+                  )
+              }}
+          }}
+          """))
+          PY
+
       - name: Configure AdMob test app ID
         run: |
           python - <<'PY'
@@ -87,6 +123,31 @@ jobs:
                       {f"{{{android_ns}}}name": internet_permission},
                   ),
               )
+
+          features = (
+              "android.software.leanback",
+              "android.hardware.touchscreen",
+          )
+          for feature_name in features:
+              feature = next(
+                  (
+                      item
+                      for item in manifest.findall("uses-feature")
+                      if item.get(f"{{{android_ns}}}name") == feature_name
+                  ),
+                  None,
+              )
+              if feature is None:
+                  feature = ET.Element(
+                      "uses-feature",
+                      {
+                          f"{{{android_ns}}}name": feature_name,
+                          f"{{{android_ns}}}required": "false",
+                      },
+                  )
+                  manifest.insert(list(manifest).index(application), feature)
+              else:
+                  feature.set(f"{{{android_ns}}}required", "false")
 
           app_id_name = "com.google.android.gms.ads.APPLICATION_ID"
           app_id_value = "ca-app-pub-3940256099942544~3347511713"
@@ -118,7 +179,7 @@ jobs:
         run: flutter pub get
 
       - name: Run tests
-        run: flutter test test/m3u_parser_test.dart
+        run: flutter test test
 
       - name: Analyze Dart code
         run: flutter analyze --no-fatal-infos

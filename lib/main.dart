@@ -28,6 +28,7 @@ class InfinityTvApp extends StatelessWidget {
           surface: const Color(0xFF111218),
         ),
         scaffoldBackgroundColor: const Color(0xFF111218),
+        focusColor: const Color(0x556C63FF),
       ),
       home: const HomeScreen(),
     );

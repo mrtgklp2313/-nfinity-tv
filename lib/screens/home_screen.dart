@@ -1,46 +1,20 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/demo_media.dart';
+import '../services/app_update_service.dart';
+import '../services/remote_catalog_service.dart';
+import '../services/share_service.dart';
 import 'player_screen.dart';
 import 'prime_screen.dart';
 
-class DemoMedia {
-  const DemoMedia({
-    required this.title,
-    required this.subtitle,
-    required this.url,
-    required this.icon,
-  });
-
-  final String title;
-  final String subtitle;
-  final String url;
-  final IconData icon;
-}
-
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
-
-  static const demoStreams = [
-    DemoMedia(
-      title: 'Big Buck Bunny',
-      subtitle: 'Açık kaynak demo • 480p/720p/1080p',
-      url:
-          'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-      icon: Icons.park_outlined,
-    ),
-    DemoMedia(
-      title: 'Tears of Steel',
-      subtitle: 'Açık kaynak demo • Bilimkurgu',
-      url:
-          'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
-      icon: Icons.science_outlined,
-    ),
-  ];
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -57,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
     _tabs = TabController(length: 3, vsync: this);
     _loadPrime();
+    _checkForUpdate();
   }
 
   Future<void> _loadPrime() async {
@@ -72,6 +47,61 @@ class _HomeScreenState extends State<HomeScreen>
       MaterialPageRoute<bool>(builder: (_) => const PrimeScreen()),
     );
     if (changed == true) await _loadPrime();
+  }
+
+  Future<void> _shareApp() async {
+    try {
+      await ShareService.shareApp();
+    } on PlatformException catch (error) {
+      debugPrint('Could not share app: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Paylaşım menüsü açılamadı.')),
+      );
+    }
+  }
+
+  Future<void> _checkForUpdate() async {
+    try {
+      final update = await AppUpdateService.checkForUpdate();
+      if (!mounted || update == null) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Yeni sürüm: ${update.version}'),
+          content: Text(
+            update.releaseNotes.isEmpty
+                ? 'Infinity TV için yeni bir sürüm mevcut.'
+                : update.releaseNotes,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Daha sonra'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.of(dialogContext).pop();
+                final opened = await launchUrl(
+                  update.downloadUrl,
+                  mode: LaunchMode.externalApplication,
+                );
+                if (!opened && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('İndirme bağlantısı açılamadı.'),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Güncellemeyi indir'),
+            ),
+          ],
+        ),
+      );
+    } on Exception catch (error) {
+      debugPrint('Could not check for app updates: $error');
+    }
   }
 
   void _loadBanner() {
@@ -116,6 +146,11 @@ class _HomeScreenState extends State<HomeScreen>
           style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.8),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Uygulamayı Paylaş',
+            onPressed: _shareApp,
+            icon: const Icon(Icons.share_outlined),
+          ),
           TextButton.icon(
             onPressed: _openPrime,
             icon: Icon(_isPrime ? Icons.workspace_premium : Icons.diamond_outlined),
@@ -127,13 +162,18 @@ class _HomeScreenState extends State<HomeScreen>
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          tabs: const [
-            Tab(text: 'Keşfet'),
-            Tab(text: 'Yakında Çıkacaklar'),
-            Tab(text: 'Sonra İzle'),
-          ],
+        bottom: FocusTraversalGroup(
+          child: TabBar(
+            controller: _tabs,
+            overlayColor: const WidgetStatePropertyAll(
+              Color(0x336C63FF),
+            ),
+            tabs: const [
+              Tab(text: 'Keşfet'),
+              Tab(text: 'Yakında Çıkacaklar'),
+              Tab(text: 'Sonra İzle'),
+            ],
+          ),
         ),
       ),
       body: Column(
@@ -143,8 +183,8 @@ class _HomeScreenState extends State<HomeScreen>
               controller: _tabs,
               children: [
                 _DiscoverTab(isPrime: _isPrime),
-                _ComingSoonTab(),
-                _WatchLaterTab(),
+                const _ComingSoonTab(),
+                const _WatchLaterTab(),
               ],
             ),
           ),
@@ -171,6 +211,14 @@ class _HomeScreenState extends State<HomeScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ListTile(
+                leading: const Icon(Icons.share_outlined),
+                title: const Text('Uygulamayı Paylaş'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _shareApp();
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined),
                 title: const Text('Gizlilik ve destek'),
@@ -201,72 +249,162 @@ class _HomeScreenState extends State<HomeScreen>
   }
 }
 
-class _DiscoverTab extends StatelessWidget {
+class _DiscoverTab extends StatefulWidget {
   const _DiscoverTab({required this.isPrime});
   final bool isPrime;
 
   @override
+  State<_DiscoverTab> createState() => _DiscoverTabState();
+}
+
+class _DiscoverTabState extends State<_DiscoverTab> {
+  late Future<List<DemoMedia>> _catalog;
+
+  @override
+  void initState() {
+    super.initState();
+    _catalog = RemoteCatalogService.loadCatalog();
+  }
+
+  Future<void> _refreshCatalog() async {
+    final nextCatalog = RemoteCatalogService.loadCatalog();
+    setState(() => _catalog = nextCatalog);
+    try {
+      await nextCatalog;
+    } on Exception catch (error) {
+      debugPrint('Could not refresh media catalog: $error');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(
-          'Açık kaynak demolar',
-          style: Theme.of(context).textTheme.headlineSmall,
+    return FutureBuilder<List<DemoMedia>>(
+      future: _catalog,
+      builder: (context, snapshot) => RefreshIndicator(
+        onRefresh: _refreshCatalog,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              'Açık kaynak demolar',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Telif açısından güvenli, ücretsiz ve yasal demo içerikler.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Colors.white70,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            if (snapshot.connectionState == ConnectionState.waiting)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: CircularProgressIndicator(),
+                ),
+              )
+            else if (snapshot.hasError)
+              Column(
+                children: [
+                  const Text('Katalog yüklenemedi. Yenilemek için dokunun.'),
+                  TextButton.icon(
+                    onPressed: _refreshCatalog,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Yeniden dene'),
+                  ),
+                ],
+              )
+            else
+              for (final item in snapshot.data ?? const <DemoMedia>[])
+                _MediaCatalogCard(
+                  item: item,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PlayerScreen(
+                        title: item.title,
+                        streamUrl: item.url,
+                        isPrime: widget.isPrime,
+                      ),
+                    ),
+                  ),
+                ),
+            const SizedBox(height: 16),
+            const CommentsAndLikes(),
+          ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Telif açısından güvenli, ücretsiz ve yasal demo içerikler.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Colors.white70,
-              ),
+      ),
+    );
+  }
+}
+
+class _MediaCatalogCard extends StatefulWidget {
+  const _MediaCatalogCard({required this.item, required this.onTap});
+
+  final DemoMedia item;
+  final VoidCallback onTap;
+
+  @override
+  State<_MediaCatalogCard> createState() => _MediaCatalogCardState();
+}
+
+class _MediaCatalogCardState extends State<_MediaCatalogCard> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: _focused
+              ? Theme.of(context).colorScheme.primary
+              : Colors.transparent,
+          width: 2,
         ),
-        const SizedBox(height: 16),
-        for (final item in HomeScreen.demoStreams)
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => PlayerScreen(
-                    title: item.title,
-                    streamUrl: item.url,
-                    isPrime: isPrime,
+      ),
+      child: InkWell(
+        onTap: widget.onTap,
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        focusColor:
+            Theme.of(context).colorScheme.primary.withValues(alpha: 0.18),
+        child: SizedBox(
+          height: 176,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  color: const Color(0xFF25283A),
+                  child: Icon(
+                    widget.item.icon,
+                    size: 64,
+                    color: Colors.white54,
                   ),
                 ),
               ),
-              child: SizedBox(
-                height: 176,
+              Padding(
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Container(
-                        width: double.infinity,
-                        color: const Color(0xFF25283A),
-                        child: Icon(item.icon, size: 64, color: Colors.white54),
-                      ),
+                    Text(
+                      widget.item.title,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.title,
-                              style: Theme.of(context).textTheme.titleMedium),
-                          Text(item.subtitle,
-                              style: Theme.of(context).textTheme.bodySmall),
-                        ],
-                      ),
+                    Text(
+                      '${widget.item.category} · ${widget.item.subtitle}',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-        const SizedBox(height: 16),
-        const CommentsAndLikes(),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }

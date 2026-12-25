@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+
+import '../services/share_service.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
@@ -86,6 +89,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  Future<void> _shareMedia() async {
+    try {
+      await ShareService.shareMedia(title: widget.title, url: widget.streamUrl);
+    } on PlatformException catch (error) {
+      debugPrint('Could not share media: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Paylaşım menüsü açılamadı.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -109,6 +124,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Paylaş',
+                    onPressed: _shareMedia,
+                    icon: const Icon(Icons.share_outlined),
                   ),
                 ],
               ),
@@ -147,7 +167,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
               ),
             ),
-            _buildControls(context),
+            FocusTraversalGroup(child: _buildControls(context)),
           ],
         ),
       ),
