@@ -191,7 +191,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           Wrap(
             spacing: 12,
             runSpacing: 8,
-            crossAlignment: WrapCrossAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Text('Hız'),
               DropdownButton<double>(

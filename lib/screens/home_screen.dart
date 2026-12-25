@@ -25,12 +25,6 @@ class DemoMedia {
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
   static const demoStreams = [
     DemoMedia(
       title: 'Big Buck Bunny',
@@ -48,6 +42,12 @@ class _HomeScreenState extends State<HomeScreen>
     ),
   ];
 
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
   late final TabController _tabs;
   bool _isPrime = false;
   BannerAd? _bannerAd;
@@ -80,10 +80,14 @@ class _HomeScreenState extends State<HomeScreen>
       size: AdSize.banner,
       adUnitId: 'ca-app-pub-3940256099942544/6300978111',
       listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (mounted) setState(() => _bannerAd = ad);
+        onAdLoaded: (loadedAd) {
+          if (mounted) {
+            setState(() => _bannerAd = loadedAd);
+          } else {
+            loadedAd.dispose();
+          }
         },
-        onAdFailedToLoad: (_, __) {},
+        onAdFailedToLoad: (failedAd, _) => failedAd.dispose(),
       ),
       request: const AdRequest(),
     );
@@ -218,7 +222,7 @@ class _DiscoverTab extends StatelessWidget {
               ),
         ),
         const SizedBox(height: 16),
-        for (final item in HomeScreenState.demoStreams)
+        for (final item in HomeScreen.demoStreams)
           Card(
             clipBehavior: Clip.antiAlias,
             child: InkWell(
