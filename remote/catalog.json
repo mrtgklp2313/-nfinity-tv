@@ -27,7 +27,7 @@
       "poster": "https://wikimedia.org",
       "stream_url": "https://archive.org",
       "type": "movie",
-      "category": "Belgesel & Bilim Kurgu",
+      "category": "Bilim Kurgu & Korku",
       "year": 1959,
       "is_prime": false,
       "is_trailer": false
@@ -35,24 +35,12 @@
     {
       "id": "pd_003",
       "title": "Superman: The Mechanical Monsters",
-      "description": "1941 yapımı klasik Superman animasyon serisinin ilk bölümlerinden.",
+      "description": "1941 yapımı klasik Superman animasyon serisinin efsane bölümü.",
       "poster": "https://wikimedia.org",
       "stream_url": "https://archive.org",
       "type": "series",
       "category": "Çizgi Film & Animasyon",
       "year": 1941,
-      "is_prime": false,
-      "is_trailer": false
-    },
-    {
-      "id": "pd_004",
-      "title": "His Girl Friday (Cuma Kızı)",
-      "description": "1940 yapımı ödüllü romantik komedi ve gazetecilik klasiği.",
-      "poster": "https://wikimedia.org",
-      "stream_url": "https://archive.org",
-      "type": "movie",
-      "category": "Telifsiz Sinema Klasikleri",
-      "year": 1940,
       "is_prime": false,
       "is_trailer": false
     }
