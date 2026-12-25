@@ -1,33 +1,46 @@
 {
-  "version": "1.0.0",
+  "categories": [
+    "Vizyondakiler & Yakında",
+    "Telifsiz Sinema Klasikleri",
+    "Belgesel & Bilim Kurgu",
+    "Çizgi Film & Animasyon"
+  ],
   "items": [
     {
-      "title": "Big Buck Bunny",
-      "subtitle": "Açık kaynak kısa film · Blender Foundation",
-      "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-      "category": "Film",
-      "icon": "animation"
+      "id": "pd_001",
+      "title": "Night of the Living Dead (Yaşayan Ölülerin Gecesi)",
+      "description": "Korku sinemasının kültleşmiş, telif süresi dolmuş efsanevi klasiği.",
+      "poster": "https://wikimedia.org",
+      "stream_url": "https://archive.org",
+      "type": "movie",
+      "category": "Telifsiz Sinema Klasikleri",
+      "year": 1968,
+      "is_prime": false,
+      "is_trailer": false
     },
     {
-      "title": "Tears of Steel",
-      "subtitle": "Açık kaynak bilimkurgu filmi · Blender Foundation",
-      "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
-      "category": "Film",
-      "icon": "science"
+      "id": "pd_002",
+      "title": "Plan 9 from Outer Space",
+      "description": "Uzaylıların dünyayı ele geçirme planını konu alan kült bilim kurgu klasiği.",
+      "poster": "https://wikimedia.org",
+      "stream_url": "https://archive.org",
+      "type": "movie",
+      "category": "Belgesel & Bilim Kurgu",
+      "year": 1959,
+      "is_prime": false,
+      "is_trailer": false
     },
     {
-      "title": "Sintel",
-      "subtitle": "Açık kaynak fantastik kısa film · Blender Foundation",
-      "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
-      "category": "Film",
-      "icon": "fantasy"
-    },
-    {
-      "title": "Elephants Dream",
-      "subtitle": "Açık kaynak animasyon · Blender Foundation",
-      "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-      "category": "Film",
-      "icon": "animation"
+      "id": "pd_003",
+      "title": "Superman: The Mechanical Monsters",
+      "description": "1941 yapımı klasik Superman animasyon serisinin ilk bölümlerinden.",
+      "poster": "https://wikimedia.org",
+      "stream_url": "https://archive.org",
+      "type": "series",
+      "category": "Çizgi Film & Animasyon",
+      "year": 1941,
+      "is_prime": false,
+      "is_trailer": false
     }
   ]
 }

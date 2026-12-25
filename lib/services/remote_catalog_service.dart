@@ -51,6 +51,9 @@ class RemoteCatalogService {
     if (decoded is! Map<String, dynamic> || decoded['items'] is! List) {
       throw const FormatException('Katalog dosyasının biçimi geçersiz.');
     }
+    if (decoded['categories'] != null && decoded['categories'] is! List) {
+      throw const FormatException('Katalog kategorileri geçersiz.');
+    }
 
     final items = (decoded['items'] as List)
         .map(DemoMedia.fromJson)

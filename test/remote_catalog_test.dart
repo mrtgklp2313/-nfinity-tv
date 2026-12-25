@@ -6,13 +6,19 @@ import 'package:infinity_tv/services/remote_catalog_service.dart';
 void main() {
   const catalog = '''
 {
+  "categories": ["Telifsiz Sinema Klasikleri"],
   "items": [
     {
-      "title": "Big Buck Bunny",
-      "subtitle": "Open movie",
-      "url": "https://example.test/bunny.mp4",
-      "category": "Film",
-      "icon": "animation"
+      "id": "pd_001",
+      "title": "Night of the Living Dead",
+      "description": "Public-domain classic.",
+      "poster": "https://example.test/poster.jpg",
+      "stream_url": "https://example.test/night.mp4",
+      "type": "movie",
+      "category": "Telifsiz Sinema Klasikleri",
+      "year": 1968,
+      "is_prime": false,
+      "is_trailer": false
     }
   ]
 }
@@ -29,8 +35,10 @@ void main() {
       final items = await RemoteCatalogService.loadCatalog(client: client);
 
       expect(items, hasLength(1));
-      expect(items.single.title, 'Big Buck Bunny');
-      expect(items.single.category, 'Film');
+      expect(items.single.title, 'Night of the Living Dead');
+      expect(items.single.category, 'Telifsiz Sinema Klasikleri');
+      expect(items.single.year, 1968);
+      expect(items.single.streamUrl, 'https://example.test/night.mp4');
     });
 
     test('uses the bundled catalog when the remote request fails', () async {
@@ -44,7 +52,7 @@ void main() {
         loadLocalCatalog: () async => catalog,
       );
 
-      expect(items.single.title, 'Big Buck Bunny');
+      expect(items.single.title, 'Night of the Living Dead');
     });
 
     test('reports remote and fallback errors when both fail', () async {

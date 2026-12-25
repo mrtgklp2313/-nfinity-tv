@@ -398,9 +398,17 @@ class _MediaCatalogCardState extends State<_MediaCatalogCard> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(
-                      '${widget.item.category} · ${widget.item.subtitle}',
+                      '${widget.item.category}'
+                      '${widget.item.year == null ? '' : ' · ${widget.item.year}'}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (widget.item.description != null)
+                      Text(
+                        widget.item.description!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                   ],
                 ),
               ),
