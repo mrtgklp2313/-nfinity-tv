@@ -6,7 +6,7 @@ import 'package:infinity_tv/services/remote_catalog_service.dart';
 void main() {
   const catalog = '''
 {
-  "categories": ["Telifsiz Sinema Klasikleri"],
+  "categories": ["Bilim Kurgu & Korku", "Telifsiz Sinema Klasikleri"],
   "items": [
     {
       "id": "pd_001",
