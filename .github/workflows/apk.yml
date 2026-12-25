@@ -36,6 +36,26 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.example .
 
+      - name: Set Android SDK requirements
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          build_file = Path("android/app/build.gradle.kts")
+          content = build_file.read_text()
+          settings = {
+              "compileSdk = flutter.compileSdkVersion":
+                  "compileSdk = maxOf(flutter.compileSdkVersion, 36)",
+              "minSdk = flutter.minSdkVersion":
+                  "minSdk = maxOf(flutter.minSdkVersion, 24)",
+          }
+          for old, new in settings.items():
+              if content.count(old) != 1:
+                  raise ValueError(f"Expected one {old!r} in {build_file}")
+              content = content.replace(old, new)
+          build_file.write_text(content)
+          PY
+
       - name: Configure AdMob test app ID
         run: |
           python - <<'PY'
