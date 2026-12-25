@@ -1,17 +1,23 @@
-name: iptv_studio
-description: TV and desktop media catalog starter built with Flutter.
+name: infinity_tv
+description: Infinity TV - legal open-source demo media catalog for Flutter.
 publish_to: "none"
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
+  sdk: ">=3.10.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
+  http: ^1.7.0
   media_kit: ^1.2.6
   media_kit_libs_video: ^1.0.7
   media_kit_video: ^2.0.1
+  google_mobile_ads: ^9.3.0
+  package_info_plus: ^10.2.2
+  share_plus: ^13.3.1
+  shared_preferences: ^2.5.3
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
@@ -20,3 +26,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - remote/catalog.json
+    - remote/version.json

@@ -3,8 +3,10 @@ name: Build Flutter APK
 on:
   push:
     branches:
-      - main
+      - ana
   pull_request:
+    branches:
+      - ana
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -31,30 +33,163 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Extract Flutter project
-        run: |
-          mkdir -p build-source
-          unzip -q iptv-studio.zip -d build-source
-
       - name: Generate Android platform files
-        working-directory: build-source/iptv-studio
         run: flutter create --platforms=android --org com.example .
 
+      - name: Remove generated sample widget test
+        run: python -c "from pathlib import Path; Path('test/widget_test.dart').unlink(missing_ok=True)"
+
+      - name: Set Android SDK requirements
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          build_file = Path("android/app/build.gradle.kts")
+          content = build_file.read_text()
+          settings = {
+              "compileSdk = flutter.compileSdkVersion":
+                  "compileSdk = maxOf(flutter.compileSdkVersion, 36)",
+              "minSdk = flutter.minSdkVersion":
+                  "minSdk = maxOf(flutter.minSdkVersion, 24)",
+          }
+          for old, new in settings.items():
+              if content.count(old) != 1:
+                  raise ValueError(f"Expected one {old!r} in {build_file}")
+              content = content.replace(old, new)
+          build_file.write_text(content)
+          PY
+
+      - name: Enable secure window and Android TV features
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          from textwrap import dedent
+
+          activity_files = list(
+              Path("android/app/src/main/kotlin").rglob("MainActivity.kt")
+          )
+          if len(activity_files) != 1:
+              raise ValueError(f"Expected one MainActivity.kt, found {len(activity_files)}")
+          activity_file = activity_files[0]
+          source = activity_file.read_text()
+          package = re.search(r"^package\s+([\w.]+)", source, re.MULTILINE)
+          if package is None:
+              raise ValueError(f"Could not find package declaration in {activity_file}")
+          activity_file.write_text(dedent(f"""\
+          package {package.group(1)}
+
+          import android.os.Bundle
+          import android.view.WindowManager
+          import io.flutter.embedding.android.FlutterActivity
+
+          class MainActivity : FlutterActivity() {{
+              override fun onCreate(savedInstanceState: Bundle?) {{
+                  super.onCreate(savedInstanceState)
+                  window.setFlags(
+                      WindowManager.LayoutParams.FLAG_SECURE,
+                      WindowManager.LayoutParams.FLAG_SECURE
+                  )
+              }}
+          }}
+          """))
+          PY
+
+      - name: Configure AdMob test app ID
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          android_ns = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android_ns)
+
+          tree = ET.parse(manifest_path)
+          manifest = tree.getroot()
+          application = manifest.find("application")
+          if application is None:
+              raise ValueError("AndroidManifest.xml is missing its application element")
+
+          internet_permission = "android.permission.INTERNET"
+          if not any(
+              permission.get(f"{{{android_ns}}}name") == internet_permission
+              for permission in manifest.findall("uses-permission")
+          ):
+              manifest.insert(
+                  list(manifest).index(application),
+                  ET.Element(
+                      "uses-permission",
+                      {f"{{{android_ns}}}name": internet_permission},
+                  ),
+              )
+
+          features = (
+              "android.software.leanback",
+              "android.hardware.touchscreen",
+          )
+          for feature_name in features:
+              feature = next(
+                  (
+                      item
+                      for item in manifest.findall("uses-feature")
+                      if item.get(f"{{{android_ns}}}name") == feature_name
+                  ),
+                  None,
+              )
+              if feature is None:
+                  feature = ET.Element(
+                      "uses-feature",
+                      {
+                          f"{{{android_ns}}}name": feature_name,
+                          f"{{{android_ns}}}required": "false",
+                      },
+                  )
+                  manifest.insert(list(manifest).index(application), feature)
+              else:
+                  feature.set(f"{{{android_ns}}}required", "false")
+
+          app_id_name = "com.google.android.gms.ads.APPLICATION_ID"
+          app_id_value = "ca-app-pub-3940256099942544~3347511713"
+          metadata = application.findall("meta-data")
+          app_id_entries = [
+              entry
+              for entry in metadata
+              if entry.get(f"{{{android_ns}}}name") == app_id_name
+          ]
+          if app_id_entries:
+              app_id_entries[0].set(f"{{{android_ns}}}value", app_id_value)
+              for duplicate in app_id_entries[1:]:
+                  application.remove(duplicate)
+          else:
+              ET.SubElement(
+                  application,
+                  "meta-data",
+                  {
+                      f"{{{android_ns}}}name": app_id_name,
+                      f"{{{android_ns}}}value": app_id_value,
+                  },
+              )
+
+          tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
+          ET.parse(manifest_path)
+          PY
+
       - name: Install dependencies
-        working-directory: build-source/iptv-studio
         run: flutter pub get
 
       - name: Run tests
-        working-directory: build-source/iptv-studio
-        run: flutter test test/m3u_parser_test.dart
+        run: flutter test test
+
+      - name: Analyze Dart code
+        run: flutter analyze --no-fatal-infos
 
       - name: Build release APK
-        working-directory: build-source/iptv-studio
         run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: iptv-studio-apk
-          path: build-source/iptv-studio/build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error

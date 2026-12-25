@@ -1,0 +1,48 @@
+{
+  "categories": [
+    "Vizyondakiler",
+    "Yakında Çıkacaklar",
+    "Popüler Diziler",
+    "Telifsiz Sinema Klasikleri",
+    "Bilim Kurgu & Korku",
+    "Çizgi Film & Animasyon"
+  ],
+  "items": [
+    {
+      "id": "pd_001",
+      "title": "Night of the Living Dead (Yaşayan Ölülerin Gecesi)",
+      "description": "Korku sinemasının kültleşmiş, telif süresi dolmuş efsanevi klasiği.",
+      "poster": "https://wikimedia.org",
+      "stream_url": "https://archive.org",
+      "type": "movie",
+      "category": "Bilim Kurgu & Korku",
+      "year": 1968,
+      "is_prime": false,
+      "is_trailer": false
+    },
+    {
+      "id": "pd_002",
+      "title": "Plan 9 from Outer Space",
+      "description": "Uzaylıların dünyayı ele geçirme planını konu alan kült bilim kurgu klasiği.",
+      "poster": "https://wikimedia.org",
+      "stream_url": "https://archive.org",
+      "type": "movie",
+      "category": "Bilim Kurgu & Korku",
+      "year": 1959,
+      "is_prime": false,
+      "is_trailer": false
+    },
+    {
+      "id": "pd_003",
+      "title": "Superman: The Mechanical Monsters",
+      "description": "1941 yapımı klasik Superman animasyon serisinin efsane bölümü.",
+      "poster": "https://wikimedia.org",
+      "stream_url": "https://archive.org",
+      "type": "series",
+      "category": "Çizgi Film & Animasyon",
+      "year": 1941,
+      "is_prime": false,
+      "is_trailer": false
+    }
+  ]
+}
