@@ -162,17 +162,20 @@ class _HomeScreenState extends State<HomeScreen>
             icon: const Icon(Icons.settings_outlined),
           ),
         ],
-        bottom: FocusTraversalGroup(
-          child: TabBar(
-            controller: _tabs,
-            overlayColor: const WidgetStatePropertyAll(
-              Color(0x336C63FF),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(kTextTabBarHeight),
+          child: FocusTraversalGroup(
+            child: TabBar(
+              controller: _tabs,
+              overlayColor: const WidgetStatePropertyAll(
+                Color(0x336C63FF),
+              ),
+              tabs: const [
+                Tab(text: 'Keşfet'),
+                Tab(text: 'Yakında Çıkacaklar'),
+                Tab(text: 'Sonra İzle'),
+              ],
             ),
-            tabs: const [
-              Tab(text: 'Keşfet'),
-              Tab(text: 'Yakında Çıkacaklar'),
-              Tab(text: 'Sonra İzle'),
-            ],
           ),
         ),
       ),
@@ -401,8 +404,8 @@ class _MediaCatalogCardState extends State<_MediaCatalogCard> {
                   ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
