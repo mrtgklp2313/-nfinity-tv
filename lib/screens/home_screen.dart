@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/demo_media.dart';
+import '../services/admin_service.dart';
 import '../services/app_update_service.dart';
 import '../services/saved_media_service.dart';
 import '../services/share_service.dart';
@@ -13,6 +14,8 @@ import '../services/tmdb_service.dart';
 import '../widgets/comments_and_likes.dart';
 import '../widgets/tmdb_category_section.dart';
 import 'device_link_screen.dart';
+import 'admin_screen.dart';
+import 'player_screen.dart';
 import 'prime_screen.dart';
 import 'tmdb_detail_screen.dart';
 
@@ -30,6 +33,8 @@ class _HomeScreenState extends State<HomeScreen>
   BannerAd? _bannerAd;
   bool _bannerLoading = false;
   int _savedRevision = 0;
+  List<AdminMedia> _adminMedia = [];
+  String _announcement = '';
 
   @override
   void initState() {
@@ -37,7 +42,32 @@ class _HomeScreenState extends State<HomeScreen>
     _tabs = TabController(length: 3, vsync: this);
     _tabs.addListener(_onTabChanged);
     _loadPrime();
+    _loadAdmin();
     _checkForUpdate();
+  }
+
+  Future<void> _loadAdmin() async {
+    try {
+      final media = await AdminService.loadMedia();
+      final announcement = await AdminService.loadAnnouncement();
+      if (mounted) {
+        setState(() {
+          _adminMedia = media;
+          _announcement = announcement;
+        });
+      }
+    } catch (error) {
+      debugPrint('Could not load local admin content: $error');
+    }
+  }
+
+  Future<void> _openAdmin() async {
+    final allowed = await showAdminPinPrompt(context);
+    if (!mounted || !allowed) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AdminScreen()),
+    );
+    if (mounted) await _loadAdmin();
   }
 
   void _onTabChanged() {
@@ -215,7 +245,12 @@ class _HomeScreenState extends State<HomeScreen>
             child: TabBarView(
               controller: _tabs,
               children: [
-                _DiscoverTab(isPrime: _isPrime, savedRevision: _savedRevision),
+                _DiscoverTab(
+                  isPrime: _isPrime,
+                  savedRevision: _savedRevision,
+                  adminMedia: _adminMedia,
+                  announcement: _announcement,
+                ),
                 _ComingSoonTab(isPrime: _isPrime),
                 _WatchLaterTab(key: ValueKey(_savedRevision), isPrime: _isPrime),
               ],
@@ -244,6 +279,15 @@ class _HomeScreenState extends State<HomeScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ListTile(
+                leading: const Icon(Icons.live_tv),
+                title: const Text('Infinity TV'),
+                subtitle: const Text('Sürüm 1.0.0'),
+                onLongPress: () {
+                  Navigator.of(sheetContext).pop();
+                  _openAdmin();
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.devices),
                 title: const Text('Cihazı eşleştir'),
@@ -291,9 +335,16 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
 class _DiscoverTab extends StatefulWidget {
-  const _DiscoverTab({required this.isPrime, required this.savedRevision});
+  const _DiscoverTab({
+    required this.isPrime,
+    required this.savedRevision,
+    required this.adminMedia,
+    required this.announcement,
+  });
   final bool isPrime;
   final int savedRevision;
+  final List<AdminMedia> adminMedia;
+  final String announcement;
 
   @override
   State<_DiscoverTab> createState() => _DiscoverTabState();
@@ -339,17 +390,30 @@ class _DiscoverTabState extends State<_DiscoverTab> {
 
   @override
   Widget build(BuildContext context) {
+    final featured = widget.adminMedia.where((item) => item.featured).toList();
     return RefreshIndicator(
       onRefresh: _refreshCatalog,
       child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            _FeaturedHero(
-              key: ValueKey('hero_$_refreshToken'),
-              isPrime: widget.isPrime,
-              savedRevision: widget.savedRevision,
-            ),
+            if (widget.announcement.isNotEmpty) ...[
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.campaign_outlined),
+                  title: Text(widget.announcement),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (featured.isNotEmpty)
+              _AdminMediaTile(media: featured.last, isPrime: widget.isPrime, featured: true)
+            else
+              _FeaturedHero(
+                key: ValueKey('hero_$_refreshToken'),
+                isPrime: widget.isPrime,
+                savedRevision: widget.savedRevision,
+              ),
             const SizedBox(height: 20),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -371,6 +435,13 @@ class _DiscoverTabState extends State<_DiscoverTab> {
               ),
             ),
             const SizedBox(height: 16),
+            if (_selectedCategory == 0)
+              for (final category in widget.adminMedia.map((item) => item.category).toSet()) ...[
+                Text(category, style: Theme.of(context).textTheme.titleLarge),
+                for (final item in widget.adminMedia.where((item) => item.category == category))
+                  _AdminMediaTile(media: item, isPrime: widget.isPrime),
+                const SizedBox(height: 16),
+              ],
             Text(
               'This product uses the TMDB API but is not endorsed or certified by TMDB.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -394,6 +465,95 @@ class _DiscoverTabState extends State<_DiscoverTab> {
             ],
           ],
       ),
+    );
+  }
+}
+
+class _AdminMediaTile extends StatelessWidget {
+  const _AdminMediaTile({
+    required this.media,
+    required this.isPrime,
+    this.featured = false,
+  });
+
+  final AdminMedia media;
+  final bool isPrime;
+  final bool featured;
+
+  @override
+  Widget build(BuildContext context) {
+    if (featured) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 280),
+          decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest),
+          child: Stack(
+            children: [
+              if (media.poster.isNotEmpty)
+                Positioned.fill(
+                  child: Image.network(
+                    media.poster,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              Positioned.fill(child: Container(color: Colors.black.withValues(alpha: 0.7))),
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('ÖNE ÇIKAN'),
+                    const SizedBox(height: 8),
+                    Text(media.title, style: Theme.of(context).textTheme.headlineMedium),
+                    const SizedBox(height: 8),
+                    Text(media.description, maxLines: 3, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () => _play(context),
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('İzle'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Card(
+      child: ListTile(
+        leading: media.poster.isEmpty
+            ? Icon(media.isSeries ? Icons.tv : Icons.movie)
+            : Image.network(
+                media.poster,
+                width: 48,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const Icon(Icons.movie),
+              ),
+        title: Text(media.title),
+        subtitle: Text(
+          '${media.category} · ${media.isSeries ? 'Dizi' : 'Film'}'
+          '${media.description.isEmpty ? '' : '\n${media.description}'}',
+        ),
+        isThreeLine: media.description.isNotEmpty,
+        trailing: const Icon(Icons.play_circle_outline),
+        onTap: () => _play(context),
+      ),
+    );
+  }
+
+  void _play(BuildContext context) {
+    Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => PlayerScreen(
+              title: media.title,
+              streamUrl: media.url,
+              isPrime: isPrime,
+            ),
+          ),
     );
   }
 }

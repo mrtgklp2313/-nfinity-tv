@@ -57,7 +57,10 @@ void main() {
       }),
     });
     await openScreen(tester);
-    await tester.ensureVisible(find.text('Demoyu sıfırla ve yeni kod oluştur'));
+    await tester.scrollUntilVisible(
+      find.text('Demoyu sıfırla ve yeni kod oluştur'),
+      200,
+    );
     await tester.tap(find.text('Demoyu sıfırla ve yeni kod oluştur'));
     await tester.pumpAndSettle();
 
@@ -66,6 +69,10 @@ void main() {
     expect(saved['code'], isNot('000001'));
     expect(saved['code'], matches(RegExp(r'^\d{6}$')));
     expect(saved['simulated'], isFalse);
+    await tester.scrollUntilVisible(
+      find.byKey(ValueKey<String>(saved['code'] as String)),
+      -200,
+    );
     expect(find.byKey(ValueKey<String>(saved['code'] as String)), findsOneWidget);
   });
 
