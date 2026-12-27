@@ -884,16 +884,26 @@ class _DiscoverTabState extends State<_DiscoverTab> {
                 onSetHomeSaved: widget.onSetHomeSaved,
               ),
             for (final category in remoteMedia.map((item) => item.category).toSet())
-              _RemoteMediaRow(
-                category: category,
-                media: remoteMedia
-                    .where((item) => item.category == category)
-                    .toList(),
-                isPrime: widget.isPrime,
-                onPlay: widget.onPlayMedia,
-                homeWatchlist: widget.homeWatchlist,
-                onSetHomeSaved: widget.onSetHomeSaved,
-              ),
+              ...[
+                _RemoteMediaRow(
+                  category: category,
+                  media: remoteMedia
+                      .where((item) => item.category == category)
+                      .toList(),
+                  isPrime: widget.isPrime,
+                  onPlay: widget.onPlayMedia,
+                  homeWatchlist: widget.homeWatchlist,
+                  onSetHomeSaved: widget.onSetHomeSaved,
+                ),
+                for (final tmdbCategory in _categories.where(
+                  (item) => item.title == category,
+                ))
+                  TmdbCategorySection(
+                    key: ValueKey('${tmdbCategory.id}_$_refreshToken'),
+                    category: tmdbCategory,
+                    isPrime: widget.isPrime,
+                  ),
+              ],
             if (_remoteError != null && _remoteMedia.isEmpty)
               Card(
                 child: ListTile(
@@ -916,7 +926,9 @@ class _DiscoverTabState extends State<_DiscoverTab> {
                   ),
             ),
             const SizedBox(height: 16),
-            for (final category in _categories)
+            for (final category in _categories.where(
+              (item) => !remoteMedia.any((remote) => remote.category == item.title),
+            ))
               TmdbCategorySection(
                 key: ValueKey('${category.id}_$_refreshToken'),
                 category: category,
