@@ -274,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen>
     showModalBottomSheet<void>(
       context: context,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -284,6 +284,14 @@ class _HomeScreenState extends State<HomeScreen>
                 title: const Text('Infinity TV'),
                 subtitle: const Text('Sürüm 1.0.0'),
                 onLongPress: () {
+                  Navigator.of(sheetContext).pop();
+                  _openAdmin();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.lock_outline),
+                title: const Text('Yönetici Paneli (Admin)'),
+                onTap: () {
                   Navigator.of(sheetContext).pop();
                   _openAdmin();
                 },
@@ -306,8 +314,36 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined),
-                title: const Text('Gizlilik ve destek'),
-                subtitle: const Text('Demo içerik uygulaması'),
+                title: const Text('Gizlilik Politikası'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  showDialog<void>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const Text('Gizlilik Politikası'),
+                      content: const SingleChildScrollView(
+                        child: Text(
+                          'Kaydedilen içerikler, yönetici ayarları ve PIN bu '
+                          'cihazda saklanır. Uygulama verilerini silmek bu '
+                          'bilgileri de siler.\n\n'
+                          'Katalog, afiş, video, güncelleme ve reklam istekleri '
+                          'GitHub, içerik sağlayıcıları, YouTube ve Google '
+                          'AdMob gibi üçüncü taraf hizmetlere iletilebilir. '
+                          'Bu hizmetler bağlantı ve cihaz bilgilerini kendi '
+                          'gizlilik politikalarına göre işleyebilir.\n\n'
+                          'Paylaşım işlemi yalnızca siz seçtiğinizde diğer '
+                          'uygulamaları kullanır.',
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          child: const Text('Kapat'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.report_outlined),
