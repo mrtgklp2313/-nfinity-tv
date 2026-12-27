@@ -13,11 +13,17 @@ class TmdbDetailScreen extends StatefulWidget {
   const TmdbDetailScreen({
     required this.media,
     required this.isPrime,
+    this.initiallySaved = false,
+    this.onSetSaved,
+    this.onPlay,
     super.key,
   });
 
   final DemoMedia media;
   final bool isPrime;
+  final bool initiallySaved;
+  final Future<void> Function(bool)? onSetSaved;
+  final Future<void> Function(DemoMedia)? onPlay;
 
   @override
   State<TmdbDetailScreen> createState() => _TmdbDetailScreenState();
@@ -33,6 +39,7 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _isSaved = widget.initiallySaved;
     _details = widget.media.isTmdb
         ? _service.fetchDetails(widget.media)
         : Future.value(widget.media);
@@ -46,7 +53,11 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
   }
 
   Future<void> _toggleSaved() async {
-    await SavedMediaService.setSaved(widget.media, !_isSaved);
+    if (widget.media.isTmdb) {
+      await SavedMediaService.setSaved(widget.media, !_isSaved);
+    } else {
+      await widget.onSetSaved?.call(!_isSaved);
+    }
     if (mounted) setState(() => _isSaved = !_isSaved);
   }
 
@@ -108,7 +119,7 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
       appBar: AppBar(
         title: Text(widget.media.title, maxLines: 1),
         actions: [
-          if (widget.media.isTmdb) IconButton(
+          if (widget.media.isTmdb || widget.onSetSaved != null) IconButton(
             tooltip: _isSaved ? 'Listemden çıkar' : 'Listeme kaydet',
             onPressed: _toggleSaved,
             icon: Icon(_isSaved ? Icons.bookmark : Icons.bookmark_border),
@@ -154,6 +165,12 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (media.backdropPath != null && media.backdropPath!.isNotEmpty)
+                CatalogImage(
+                  title: media.title,
+                  url: 'https://image.tmdb.org/t/p/w1280${media.backdropPath}',
+                  height: 180,
+                ),
               Center(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
@@ -170,7 +187,7 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
               const SizedBox(height: 8),
               Text(
                 '${media.voteAverage?.toStringAsFixed(1) ?? '—'} / 10  ·  '
-                '${media.releaseDate ?? 'Tarih bilgisi yok'}',
+                '${media.releaseDate ?? media.year?.toString() ?? 'Tarih bilgisi yok'}',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 12),
@@ -179,6 +196,10 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
                     ? media.description!
                     : 'Bu içerik için özet bulunmuyor.',
               ),
+              if (media.cast.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text('Oyuncular: ${media.cast.join(', ')}'),
+              ],
               const SizedBox(height: 16),
               if (hasEpisodes || media.url.isNotEmpty || media.isTmdb)
                 FilledButton.icon(
@@ -271,6 +292,7 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
           : '${season.number}. Sezon';
 
   void _playMedia(DemoMedia media) {
+    widget.onPlay?.call(media);
     for (var season = 0; season < media.seasons.length; season++) {
       for (var episode = 0;
           episode < media.seasons[season].episodes.length;
