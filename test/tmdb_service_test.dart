@@ -63,6 +63,31 @@ void main() {
       expect(await service.fetchYoutubeTrailer(restored), trailer);
     });
 
+    test('direct trailer URLs remain playable after saving', () async {
+      SharedPreferences.setMockInitialValues({});
+      final client = MockClient((_) async => http.Response(jsonEncode(_catalog(
+            results: [
+              {
+                'id': 42,
+                'title': 'Trailer',
+                'video_url': 'https://www.youtube.com/watch?v=WhWc3b3KhnY',
+                'is_trailer': true,
+              },
+            ],
+          )), 200));
+      addTearDown(client.close);
+      final service = TmdbService(client: client);
+      final item =
+          (await service.fetchCategory(TmdbCategory.homeCategories.first)).items.single;
+      await SavedMediaService.setSaved(item, true);
+      final restored = (await SavedMediaService.load()).single;
+      expect(restored.isTrailer, isTrue);
+      expect(restored.url, item.url);
+      expect(restored.imageUrl,
+          'https://i.ytimg.com/vi/WhWc3b3KhnY/hqdefault.jpg');
+      expect(await service.fetchYoutubeTrailer(restored), 'WhWc3b3KhnY');
+    });
+
     test('loads the raw GitHub cache and maps catalog movies', () async {
       final catalog = _catalog(
         results: [

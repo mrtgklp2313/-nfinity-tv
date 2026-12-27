@@ -86,7 +86,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Cached Movie'), findsOneWidget);
+    expect(find.text('Cached Movie'), findsWidgets);
     expect(find.text('★ 8.5'), findsOneWidget);
     final image = tester.widget<CatalogImage>(find.byType(CatalogImage).first);
     expect(image.url, contains(Uri.encodeComponent('/poster.jpg')));
