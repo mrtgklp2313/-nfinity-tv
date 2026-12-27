@@ -339,6 +339,7 @@ class TmdbService {
       description: overview,
       type: category.mediaType,
       year: _year(releaseDate),
+      isTrailer: item['is_trailer'] == true,
       isTmdb: true,
       tmdbId: id.toInt(),
       mediaType: category.mediaType,

@@ -175,7 +175,9 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
               FilledButton.icon(
                 onPressed: _startTrailer,
                 icon: const Icon(Icons.play_arrow),
-                label: const Text('Fragmanı İzle'),
+                label: Text(media.url.isNotEmpty && !media.isTrailer
+                    ? 'İzle'
+                    : 'Fragmanı İzle'),
               ),
               if (_trailer != null)
                 FutureBuilder<String?>(

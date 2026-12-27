@@ -27,12 +27,12 @@
           "page": 1,
           "total_pages": 1,
           "results": [
-            {"id": -14, "title": "Inside Out 2 · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=BY4Ucfcls1g"},
-            {"id": -15, "title": "Coco · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=Rvr68u6k5sI"},
-            {"id": -16, "title": "Luca · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=5jIjawc4QmA"},
-            {"id": -17, "title": "Soul · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=rLxtvUNU2DQ"},
-            {"id": -18, "title": "Turning Red · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=XdKzUbAiswE"},
-            {"id": -19, "title": "Elemental · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=pcKb0EqYT3k"}
+            {"id": -14, "title": "Inside Out 2 · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=BY4Ucfcls1g"},
+            {"id": -15, "title": "Coco · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=Rvr68u6k5sI"},
+            {"id": -16, "title": "Luca · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=5jIjawc4QmA"},
+            {"id": -17, "title": "Soul · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=rLxtvUNU2DQ"},
+            {"id": -18, "title": "Turning Red · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=XdKzUbAiswE"},
+            {"id": -19, "title": "Elemental · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=pcKb0EqYT3k"}
           ]
         }
       ]
@@ -88,12 +88,12 @@
           "page": 1,
           "total_pages": 1,
           "results": [
-            {"id": -20, "title": "Toy Story 4 · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=wmiIUN-7qhE"},
-            {"id": -21, "title": "Incredibles 2 · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=GxESFu1j1WM"},
-            {"id": -22, "title": "Elio · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=ETVi5_cnnaE"},
-            {"id": -23, "title": "Onward · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=gn5QmllRCn4"},
-            {"id": -24, "title": "Toy Story 4 · Tanıtım", "overview": "Disney ve Pixar resmi tanıtımı.", "video_url": "https://www.youtube.com/watch?v=LDXYRzerjzU"},
-            {"id": -25, "title": "Cosmos Laundromat · Fragman", "overview": "Blender Foundation resmi fragmanı.", "video_url": "https://www.youtube.com/watch?v=u8Y6S6ev-Vg"}
+            {"id": -20, "title": "Toy Story 4 · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=wmiIUN-7qhE"},
+            {"id": -21, "title": "Incredibles 2 · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=GxESFu1j1WM"},
+            {"id": -22, "title": "Elio · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=ETVi5_cnnaE"},
+            {"id": -23, "title": "Onward · Fragman", "overview": "Disney ve Pixar resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=gn5QmllRCn4"},
+            {"id": -24, "title": "Toy Story 4 · Tanıtım", "overview": "Disney ve Pixar resmi tanıtımı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=LDXYRzerjzU"},
+            {"id": -25, "title": "Cosmos Laundromat · Fragman", "overview": "Blender Foundation resmi fragmanı.", "is_trailer": true, "video_url": "https://www.youtube.com/watch?v=u8Y6S6ev-Vg"}
           ]
         }
       ]

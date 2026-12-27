@@ -54,11 +54,16 @@ void main() {
             await service.fetchYoutubeTrailer(item), youtubeVideoId(item.url));
       }
       final item = items.first;
+      expect(item.isTrailer, isFalse);
+      expect(items.where((item) => item.isTrailer), hasLength(12));
       await SavedMediaService.setSaved(item, true);
       final restored = (await SavedMediaService.load()).single;
       expect(restored.url, item.url);
       expect(restored.imageUrl, item.imageUrl);
       expect(await service.fetchYoutubeTrailer(restored), youtubeVideoId(item.url));
+      final trailer = items.firstWhere((item) => item.isTrailer);
+      await SavedMediaService.setSaved(trailer, true);
+      expect((await SavedMediaService.load()).last.isTrailer, isTrue);
     });
 
     test('loads the raw GitHub cache and maps catalog movies', () async {
