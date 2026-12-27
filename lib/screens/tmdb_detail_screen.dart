@@ -50,9 +50,40 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
 
   Future<void> _share() async {
     final section = widget.media.mediaType == 'tv' ? 'tv' : 'movie';
-    await ShareService.shareMedia(
-      title: widget.media.title,
-      url: 'https://www.themoviedb.org/$section/${widget.media.tmdbId}',
+    final destination = await showModalBottomSheet<ShareDestination>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final option in const [
+              (ShareDestination.whatsapp, 'WhatsApp'),
+              (ShareDestination.telegram, 'Telegram'),
+              (ShareDestination.sms, 'SMS'),
+              (ShareDestination.system, 'Diğer uygulamalar'),
+            ])
+              ListTile(
+                title: Text(option.$2),
+                onTap: () => Navigator.pop(context, option.$1),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (destination == null) return;
+    try {
+      final opened = await ShareService.shareMediaTo(
+        destination: destination,
+        title: widget.media.title,
+        url: 'https://www.themoviedb.org/$section/${widget.media.tmdbId}',
+      );
+      if (opened || !mounted) return;
+    } on Exception catch (error) {
+      debugPrint('Could not share media: $error');
+      if (!mounted) return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Paylaşım menüsü açılamadı.')),
     );
   }
 
