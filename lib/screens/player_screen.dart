@@ -6,8 +6,10 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../services/share_service.dart';
+import '../video/in_app_youtube_player.dart';
+import '../video/youtube_video_id.dart';
 
-class PlayerScreen extends StatefulWidget {
+class PlayerScreen extends StatelessWidget {
   const PlayerScreen({
     super.key,
     required this.title,
@@ -20,10 +22,50 @@ class PlayerScreen extends StatefulWidget {
   final bool isPrime;
 
   @override
-  State<PlayerScreen> createState() => _PlayerScreenState();
+  Widget build(BuildContext context) {
+    if (!isYoutubeUrl(streamUrl)) {
+      return _DirectStreamPlayerScreen(
+        key: ValueKey(streamUrl),
+        title: title,
+        streamUrl: streamUrl,
+        isPrime: isPrime,
+      );
+    }
+
+    final videoId = youtubeVideoId(streamUrl);
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(title: Text(title, maxLines: 1)),
+      body: Center(
+        child: videoId == null
+            ? const Text('Geçersiz veya desteklenmeyen YouTube video adresi.')
+            : InAppYoutubePlayer(
+                key: ValueKey(streamUrl),
+                videoId: videoId,
+              ),
+      ),
+    );
+  }
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
+class _DirectStreamPlayerScreen extends StatefulWidget {
+  const _DirectStreamPlayerScreen({
+    super.key,
+    required this.title,
+    required this.streamUrl,
+    required this.isPrime,
+  });
+
+  final String title;
+  final String streamUrl;
+  final bool isPrime;
+
+  @override
+  State<_DirectStreamPlayerScreen> createState() =>
+      _DirectStreamPlayerScreenState();
+}
+
+class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
   late final Player _player = Player();
   late final VideoController _videoController = VideoController(_player);
   late final StreamSubscription<String> _errorSubscription;

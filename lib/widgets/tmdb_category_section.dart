@@ -24,7 +24,7 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
   final _controller = ScrollController();
   final _service = TmdbService();
   final _items = <DemoMedia>[];
-  int _page = 1;
+  int _page = 0;
   int _totalPages = 1;
   bool _loading = false;
   Object? _error;
@@ -41,7 +41,7 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
   }
 
   Future<void> _loadNextPage() async {
-    if (_loading || (_items.isNotEmpty && _page >= _totalPages)) return;
+    if (_loading || _page >= _totalPages) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -49,7 +49,7 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
     try {
       final result = await _service.fetchCategory(
         widget.category,
-        page: _items.isEmpty ? 1 : _page + 1,
+        page: _page + 1,
       );
       if (!mounted) return;
       setState(() {
@@ -112,40 +112,42 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
                     label: const Text('TMDB yüklenemedi · Yeniden dene'),
                   ),
                 )
-              : ListView.separated(
-                  controller: _controller,
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _items.length + (_loading || _error != null ? 1 : 0),
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (context, index) {
-                    if (index >= _items.length) {
-                      if (_error != null) {
-                        return IconButton(
-                          onPressed: _loadNextPage,
-                          icon: const Icon(Icons.refresh),
-                          tooltip: 'Sonraki sayfayı yükle',
-                        );
-                      }
-                      return const SizedBox(
-                        width: 60,
-                        child: Center(
-                          child: CircularProgressIndicator(strokeWidth: 2),
+              : _loading && _items.isEmpty
+                  ? const _PosterSkeletons()
+                  : _items.isEmpty
+                      ? const Center(
+                          child: Text('Bu kategoride içerik bulunamadı.'),
+                        )
+                      : ListView.separated(
+                          controller: _controller,
+                          scrollDirection: Axis.horizontal,
+                          itemCount:
+                              _items.length + (_loading || _error != null ? 1 : 0),
+                          separatorBuilder: (_, __) => const SizedBox(width: 12),
+                          itemBuilder: (context, index) {
+                            if (index >= _items.length) {
+                              if (_error != null) {
+                                return IconButton(
+                                  onPressed: _loadNextPage,
+                                  icon: const Icon(Icons.refresh),
+                                  tooltip: 'Sonraki sayfayı yükle',
+                                );
+                              }
+                              return const _PosterSkeleton();
+                            }
+                            return _TmdbPosterCard(
+                              media: _items[index],
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => TmdbDetailScreen(
+                                    media: _items[index],
+                                    isPrime: widget.isPrime,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    }
-                    return _TmdbPosterCard(
-                      media: _items[index],
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => TmdbDetailScreen(
-                            media: _items[index],
-                            isPrime: widget.isPrime,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
         ),
         const SizedBox(height: 16),
       ],
@@ -342,8 +344,10 @@ class _PublicDomainSectionState extends State<PublicDomainSection> {
               child: snapshot.hasError
                   ? Center(child: Text('Katalog yüklenemedi: ${snapshot.error}'))
                   : snapshot.connectionState == ConnectionState.waiting
-                      ? const Center(child: CircularProgressIndicator())
-                      : ListView.separated(
+                      ? const _PosterSkeletons()
+                      : items.isEmpty
+                          ? const Center(child: Text('Katalog boş.'))
+                          : ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: items.length,
                           separatorBuilder: (_, __) =>
@@ -370,6 +374,57 @@ class _PublicDomainSectionState extends State<PublicDomainSection> {
   }
 }
 
+class _PosterSkeletons extends StatelessWidget {
+  const _PosterSkeletons();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'İçerikler yükleniyor',
+      child: ExcludeSemantics(
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 4,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (_, __) => const _PosterSkeleton(),
+        ),
+      ),
+    );
+  }
+}
+
+class _PosterSkeleton extends StatelessWidget {
+  const _PosterSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return SizedBox(
+      width: 140,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(width: 100, height: 12, color: color),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TmdbPosterCard extends StatefulWidget {
   const _TmdbPosterCard({required this.media, required this.onTap});
 
@@ -387,36 +442,34 @@ class _TmdbPosterCardState extends State<_TmdbPosterCard> {
   Widget build(BuildContext context) {
     return SizedBox(
       width: 140,
-      child: Focus(
-        onFocusChange: (value) => setState(() => _focused = value),
-        child: Card(
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: BorderSide(
-              color: _focused
-                  ? Theme.of(context).colorScheme.primary
-                  : Colors.transparent,
-              width: 2,
-            ),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: _focused
+                ? Theme.of(context).colorScheme.primary
+                : Colors.transparent,
+            width: 2,
           ),
-          child: InkWell(
-            onTap: widget.onTap,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _Poster(media: widget.media)),
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(
-                    widget.media.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+        ),
+        child: InkWell(
+          onFocusChange: (value) => setState(() => _focused = value),
+          onTap: widget.onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _Poster(media: widget.media)),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  widget.media.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

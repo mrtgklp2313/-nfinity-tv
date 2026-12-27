@@ -1,12 +1,19 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/demo_media.dart';
 import 'tmdb_config.dart';
 
 export 'tmdb_config.dart';
+
+const String tmdbCatalogUrl =
+    'https://raw.githubusercontent.com/mrtgklp2313/-nfinity-tv/ana/assets/data/catalog.json';
+const String _bundledCatalogAsset = 'assets/data/catalog.json';
+
+final http.Client _sharedHttpClient = http.Client();
 
 class TmdbCategory {
   const TmdbCategory({
@@ -50,9 +57,29 @@ class TmdbCategory {
       mediaType: 'tv',
     ),
     TmdbCategory(
+      id: 'local_movies',
+      title: "Türkiye'de Popüler Filmler",
+      path: '/discover/movie',
+      parameters: {'with_origin_country': 'TR', 'sort_by': 'popularity.desc'},
+    ),
+    TmdbCategory(
+      id: 'foreign_movies',
+      title: 'Uluslararası Popüler Filmler',
+      path: '/discover/movie',
+      parameters: {
+        'with_original_language': 'en',
+        'sort_by': 'popularity.desc',
+      },
+    ),
+    TmdbCategory(
       id: 'trending_movies',
       title: 'Trend Filmler',
       path: '/trending/movie/week',
+    ),
+    TmdbCategory(
+      id: 'popular_movies',
+      title: 'Uluslararası Popüler Filmler',
+      path: '/movie/popular',
     ),
   ];
 }
@@ -71,36 +98,64 @@ class TmdbPage {
 }
 
 class TmdbService {
-  TmdbService({http.Client? client, String? apiKey})
-      : _client = client ?? http.Client(),
-        _ownsClient = client == null,
-        _apiKey = apiKey ?? tmdbApiKey;
+  TmdbService({
+    http.Client? client,
+    String? apiKey,
+    Uri? cacheUri,
+    Future<String> Function()? loadBundledCatalog,
+  })  : _client = client ?? _sharedHttpClient,
+        _usesSharedClient = client == null,
+        _cacheUri = cacheUri ?? Uri.parse(tmdbCatalogUrl),
+        _loadBundledCatalog =
+            loadBundledCatalog ?? (() => rootBundle.loadString(_bundledCatalogAsset));
 
   final http.Client _client;
-  final bool _ownsClient;
-  final String _apiKey;
+  final bool _usesSharedClient;
+  final Uri _cacheUri;
+  final Future<String> Function() _loadBundledCatalog;
+  static Future<Map<String, dynamic>>? _sharedCatalogFuture;
+  Future<Map<String, dynamic>>? _catalogFuture;
+
+  static void invalidateCache() {
+    _sharedCatalogFuture = null;
+  }
 
   Future<TmdbPage> fetchCategory(
     TmdbCategory category, {
     int page = 1,
   }) async {
-    final json = await _get(
-      category.path,
-      parameters: {...category.parameters, 'page': '$page'},
-    );
-    final results = json['results'];
+    final catalog = await _catalog();
+    final categories = catalog['categories'];
+    final categoryData = categories is Map<String, dynamic>
+        ? categories[category.id]
+        : null;
+    final pages = categoryData is Map<String, dynamic>
+        ? categoryData['pages']
+        : null;
+    final cachedPages = pages is List
+        ? pages.whereType<Map<String, dynamic>>().toList(growable: false)
+        : const <Map<String, dynamic>>[];
+    final pageData = cachedPages.cast<Map<String, dynamic>?>().firstWhere(
+          (entry) => (entry?['page'] as num?)?.toInt() == page,
+          orElse: () => null,
+        );
+    if (pageData == null) {
+      return TmdbPage(items: const [], page: page, totalPages: cachedPages.length);
+    }
+
+    final results = pageData['results'];
     if (results is! List) {
       throw const FormatException('TMDB kategori yanıtı geçersiz.');
     }
-
     final items = results
         .whereType<Map<String, dynamic>>()
         .map((item) => _mediaFromJson(item, category))
         .toList(growable: false);
     return TmdbPage(
       items: items,
-      page: (json['page'] as num?)?.toInt() ?? page,
-      totalPages: (json['total_pages'] as num?)?.toInt() ?? page,
+      page: (pageData['page'] as num?)?.toInt() ?? page,
+      totalPages: (pageData['total_pages'] as num?)?.toInt() ??
+          cachedPages.length,
     );
   }
 
@@ -108,15 +163,14 @@ class TmdbService {
     if (!media.isTmdb || media.tmdbId == null) {
       throw ArgumentError.value(media, 'media', 'TMDB item required');
     }
-    final data = await _get('/${media.mediaType}/${media.tmdbId}');
-    var overview = (data['overview'] as String?)?.trim() ?? '';
-    if (overview.isEmpty) {
-      final english = await _get(
-        '/${media.mediaType}/${media.tmdbId}',
-        language: 'en-US',
-      );
-      overview = (english['overview'] as String?)?.trim() ?? '';
-    }
+    final catalog = await _catalog();
+    final details = catalog['details'];
+    final data = details is Map<String, dynamic>
+        ? details[_itemKey(media.mediaType, media.tmdbId!)]
+        : null;
+    if (data is! Map<String, dynamic>) return media;
+
+    final overview = (data['overview'] as String?)?.trim() ?? '';
     return DemoMedia(
       title: _title(data, media.mediaType) ?? media.title,
       subtitle: media.subtitle,
@@ -126,8 +180,8 @@ class TmdbService {
       isTmdb: true,
       tmdbId: media.tmdbId,
       mediaType: media.mediaType,
-      voteAverage: (data['vote_average'] as num?)?.toDouble() ??
-          media.voteAverage,
+      voteAverage:
+          (data['vote_average'] as num?)?.toDouble() ?? media.voteAverage,
       releaseDate: (data['release_date'] as String?) ??
           (data['first_air_date'] as String?) ??
           media.releaseDate,
@@ -136,81 +190,118 @@ class TmdbService {
       year: _year(
         (data['release_date'] as String?) ??
             (data['first_air_date'] as String?),
-      ),
+      ) ??
+          media.year,
       isPrime: media.isPrime,
       isTrailer: media.isTrailer,
     );
   }
 
   Future<String?> fetchYoutubeTrailer(DemoMedia media) async {
-    final path = '/${media.mediaType}/${media.tmdbId}/videos';
-    var data = await _get(path);
-    var key = _trailerKey(data['results']);
-    if (key == null) {
-      data = await _get(path, language: 'en-US');
-      key = _trailerKey(data['results']);
-    }
-    return key;
-  }
-
-  String? _trailerKey(Object? value) {
-    if (value is! List) return null;
-    for (final entry in value.whereType<Map<String, dynamic>>()) {
-      if (entry['site'] == 'YouTube' &&
-          entry['type'] == 'Trailer' &&
-          entry['key'] is String &&
-          (entry['key'] as String).isNotEmpty) {
-        return entry['key'] as String;
-      }
-    }
-    return null;
+    if (media.tmdbId == null) return null;
+    final catalog = await _catalog();
+    final trailers = catalog['trailers'];
+    if (trailers is! Map<String, dynamic>) return null;
+    final key = trailers[_itemKey(media.mediaType, media.tmdbId!)];
+    return key is String && key.isNotEmpty ? key : null;
   }
 
   Future<DemoMedia?> searchMovie(String query) async {
-    final data = await _get(
-      '/search/movie',
-      parameters: {'query': query, 'include_adult': 'false'},
-    );
-    final results = data['results'];
-    if (results is! List) return null;
-    for (final candidate in results.whereType<Map<String, dynamic>>()) {
-      final poster = candidate['poster_path'];
-      final id = candidate['id'];
-      if (poster is String && poster.isNotEmpty && id is num) {
-        return _mediaFromJson(candidate, const TmdbCategory(
-          id: 'public_domain',
-          title: 'Telifsiz Sinema Klasikleri',
-          path: '/search/movie',
-        ));
+    final normalizedQuery = query.trim().toLowerCase();
+    if (normalizedQuery.isEmpty) return null;
+    final catalog = await _catalog();
+    final categories = catalog['categories'];
+    if (categories is! Map<String, dynamic>) return null;
+
+    final candidates = <Map<String, dynamic>>[];
+    for (final entry in categories.values.whereType<Map<String, dynamic>>()) {
+      final pages = entry['pages'];
+      if (pages is! List) continue;
+      for (final page in pages.whereType<Map<String, dynamic>>()) {
+        final results = page['results'];
+        if (results is List) {
+          candidates.addAll(results.whereType<Map<String, dynamic>>());
+        }
       }
     }
-    return null;
+    final matches = candidates.where((item) {
+      final title = _title(item, 'movie')?.toLowerCase();
+      return title != null &&
+          (title == normalizedQuery ||
+              title.contains(normalizedQuery) ||
+              normalizedQuery.contains(title)) &&
+          item['poster_path'] is String &&
+          item['id'] is num;
+    });
+    if (matches.isEmpty) return null;
+    final candidate = matches.first;
+    return _mediaFromJson(
+      candidate,
+      const TmdbCategory(
+        id: 'public_domain',
+        title: 'Telifsiz Sinema Klasikleri',
+        path: '/search/movie',
+      ),
+    );
   }
 
-  Future<Map<String, dynamic>> _get(
-    String path, {
-    Map<String, String> parameters = const {},
-    String language = 'tr-TR',
-  }) async {
-    if (_apiKey.isEmpty) {
-      throw StateError('TMDB_API_KEY build define is not configured.');
+  Future<Map<String, dynamic>> _catalog() {
+    if (_usesSharedClient) {
+      return _sharedCatalogFuture ??= _loadCatalog();
     }
-    final uri = Uri.parse('$tmdbBaseUrl$path').replace(
-      queryParameters: {
-        'api_key': _apiKey,
-        'language': language,
-        ...parameters,
-      },
-    );
-    final response = await _client.get(uri).timeout(
-          const Duration(seconds: 15),
-        );
-    if (response.statusCode != 200) {
-      throw TmdbApiException(response.statusCode, response.body);
+    return _catalogFuture ??= _loadCatalog();
+  }
+
+  Future<Map<String, dynamic>> _loadCatalog() async {
+    try {
+      final response = await _client
+          .get(_cacheUri, headers: const {'Cache-Control': 'no-cache'})
+          .timeout(const Duration(seconds: 3));
+      if (response.statusCode != 200) {
+        throw FormatException('Catalog HTTP ${response.statusCode}.');
+      }
+      return _parseCatalog(response.body, requireItems: true);
+    } on Exception {
+      try {
+        return _parseCatalog(await _loadBundledCatalog());
+      } on Exception catch (error) {
+        throw TmdbCatalogLoadException(error);
+      } on FlutterError catch (error) {
+        throw TmdbCatalogLoadException(error);
+      }
     }
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('TMDB yanıtı bir JSON nesnesi değil.');
+  }
+
+  Map<String, dynamic> _parseCatalog(
+    String source, {
+    bool requireItems = false,
+  }) {
+    final decoded = jsonDecode(source);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['categories'] is! Map<String, dynamic> ||
+        (decoded['categories'] as Map<String, dynamic>).isEmpty) {
+      throw const FormatException('TMDB catalog format is invalid.');
+    }
+    final categories = decoded['categories'] as Map<String, dynamic>;
+    var hasValidPage = false;
+    var hasResults = false;
+    for (final category in categories.values) {
+      if (category is! Map<String, dynamic> || category['pages'] is! List) {
+        throw const FormatException('TMDB catalog category is invalid.');
+      }
+      for (final page in category['pages'] as List) {
+        if (page is! Map<String, dynamic> || page['results'] is! List) {
+          throw const FormatException('TMDB catalog page is invalid.');
+        }
+        hasValidPage = true;
+        if ((page['results'] as List)
+            .any((item) => item is Map<String, dynamic>)) {
+          hasResults = true;
+        }
+      }
+    }
+    if (!hasValidPage || (requireItems && !hasResults)) {
+      throw const FormatException('TMDB catalog contains no media items.');
     }
     return decoded;
   }
@@ -227,7 +318,6 @@ class TmdbService {
     final releaseDate = (item['release_date'] as String?) ??
         (item['first_air_date'] as String?);
     final overview = (item['overview'] as String?)?.trim() ?? '';
-    final posterPath = item['poster_path'] as String?;
     return DemoMedia(
       title: title.trim(),
       subtitle: overview,
@@ -245,7 +335,7 @@ class TmdbService {
       mediaType: category.mediaType,
       voteAverage: (item['vote_average'] as num?)?.toDouble(),
       releaseDate: releaseDate,
-      posterPath: posterPath,
+      posterPath: item['poster_path'] as String?,
     );
   }
 
@@ -254,14 +344,23 @@ class TmdbService {
     return title is String ? title : null;
   }
 
+  String _itemKey(String mediaType, int id) => '$mediaType-$id';
+
   int? _year(String? date) {
     if (date == null || date.length < 4) return null;
     return int.tryParse(date.substring(0, 4));
   }
 
-  void close() {
-    if (_ownsClient) _client.close();
-  }
+  void close() {}
+}
+
+class TmdbCatalogLoadException implements Exception {
+  const TmdbCatalogLoadException(this.localError);
+
+  final Object localError;
+
+  @override
+  String toString() => 'TMDB catalog could not be loaded: $localError';
 }
 
 class TmdbApiException implements Exception {
