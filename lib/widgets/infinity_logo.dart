@@ -33,30 +33,31 @@ class InfinityLogo extends StatelessWidget {
       ),
     );
   }
+}
 
-  class _InfinityPainter extends CustomPainter {
-    const _InfinityPainter();
+class _InfinityPainter extends CustomPainter {
+  const _InfinityPainter();
 
-    @override
-    void paint(Canvas canvas, Size size) {
-      final path = Path()
-        ..moveTo(size.width / 2, size.height / 2)
-        ..cubicTo(4, -8, -2, size.height, 9, size.height - 2)
-        ..cubicTo(16, size.height - 2, 24, 2, 31, 2)
-        ..cubicTo(size.width + 2, 2, size.width - 4, size.height + 8,
-            size.width / 2, size.height / 2);
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round
-        ..shader = const LinearGradient(
-          colors: [Color(0xFF57F2FF), Color(0xFFB36CFF)],
-        ).createShader(Offset.zero & size);
-      canvas.drawPath(path, paint..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
-      canvas.drawPath(path, paint..maskFilter = null);
-    }
-
-    @override
-    bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width / 2, size.height / 2)
+      ..cubicTo(4, -8, -2, size.height, 9, size.height - 2)
+      ..cubicTo(16, size.height - 2, 24, 2, 31, 2)
+      ..cubicTo(size.width + 2, 2, size.width - 4, size.height + 8,
+          size.width / 2, size.height / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..shader = const LinearGradient(
+        colors: [Color(0xFF57F2FF), Color(0xFFB36CFF)],
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(
+        path, paint..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    canvas.drawPath(path, paint..maskFilter = null);
   }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
