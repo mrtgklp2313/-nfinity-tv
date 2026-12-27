@@ -22,6 +22,13 @@ The TV and desktop pairing screen is a local demonstration: its code, QR and
 status are stored on the current device and do not connect or synchronize
 devices.
 
+Long-press the Infinity TV/version row in Settings to open the local admin
+panel. The initial PIN is `1453`; change it in the panel. Added media and
+announcements are stored only on that device and are not shared or synced.
+The PIN is a convenience gate, not protection against someone with access to
+the app's local storage. Clearing app data removes the PIN and local content.
+Only add streams you are authorized to distribute or view.
+
 ## Build
 
 ```sh
