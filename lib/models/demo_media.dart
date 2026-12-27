@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/tmdb_config.dart';
+
 class DemoMedia {
   const DemoMedia({
     required this.title,
@@ -14,6 +16,12 @@ class DemoMedia {
     this.year,
     this.isPrime = false,
     this.isTrailer = false,
+    this.isTmdb = false,
+    this.tmdbId,
+    this.mediaType = 'movie',
+    this.voteAverage,
+    this.releaseDate,
+    this.posterPath,
   });
 
   factory DemoMedia.fromJson(Object? value) {
@@ -88,4 +96,15 @@ class DemoMedia {
   final int? year;
   final bool isPrime;
   final bool isTrailer;
+  final bool isTmdb;
+  final int? tmdbId;
+  final String mediaType;
+  final double? voteAverage;
+  final String? releaseDate;
+  final String? posterPath;
+
+  String? get imageUrl {
+    if (posterPath == null || posterPath!.isEmpty) return null;
+    return '$tmdbImageBaseUrl$posterPath';
+  }
 }

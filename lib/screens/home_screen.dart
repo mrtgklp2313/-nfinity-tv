@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -8,10 +6,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/demo_media.dart';
 import '../services/app_update_service.dart';
-import '../services/remote_catalog_service.dart';
+import '../services/saved_media_service.dart';
 import '../services/share_service.dart';
-import 'player_screen.dart';
+import '../services/tmdb_service.dart';
+import '../widgets/comments_and_likes.dart';
+import '../widgets/tmdb_category_section.dart';
 import 'prime_screen.dart';
+import 'tmdb_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -60,7 +61,6 @@ class _HomeScreenState extends State<HomeScreen>
       );
     }
   }
-
   Future<void> _checkForUpdate() async {
     try {
       final update = await AppUpdateService.checkForUpdate();
@@ -261,31 +261,18 @@ class _DiscoverTab extends StatefulWidget {
 }
 
 class _DiscoverTabState extends State<_DiscoverTab> {
-  late Future<List<DemoMedia>> _catalog;
-
-  @override
-  void initState() {
-    super.initState();
-    _catalog = RemoteCatalogService.loadCatalog();
-  }
+  int _refreshToken = 0;
 
   Future<void> _refreshCatalog() async {
-    final nextCatalog = RemoteCatalogService.loadCatalog();
-    setState(() => _catalog = nextCatalog);
-    try {
-      await nextCatalog;
-    } on Exception catch (error) {
-      debugPrint('Could not refresh media catalog: $error');
-    }
+    setState(() => _refreshToken++);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<DemoMedia>>(
-      future: _catalog,
-      builder: (context, snapshot) => RefreshIndicator(
-        onRefresh: _refreshCatalog,
-        child: ListView(
+    return RefreshIndicator(
+      onRefresh: _refreshCatalog,
+      child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             Text(
@@ -294,127 +281,26 @@ class _DiscoverTabState extends State<_DiscoverTab> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Telif açısından güvenli, ücretsiz ve yasal demo içerikler.',
+              'Telif açısından güvenli, ücretsiz ve yasal demo içerikler. '
+              'This product uses the TMDB API but is not endorsed or certified by TMDB.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Colors.white70,
                   ),
             ),
             const SizedBox(height: 16),
-            if (snapshot.connectionState == ConnectionState.waiting)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(),
-                ),
-              )
-            else if (snapshot.hasError)
-              Column(
-                children: [
-                  const Text('Katalog yüklenemedi. Yenilemek için dokunun.'),
-                  TextButton.icon(
-                    onPressed: _refreshCatalog,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Yeniden dene'),
-                  ),
-                ],
-              )
-            else
-              for (final item in snapshot.data ?? const <DemoMedia>[])
-                _MediaCatalogCard(
-                  item: item,
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PlayerScreen(
-                        title: item.title,
-                        streamUrl: item.url,
-                        isPrime: widget.isPrime,
-                      ),
-                    ),
-                  ),
-                ),
+            for (final category in TmdbCategory.homeCategories)
+              TmdbCategorySection(
+                key: ValueKey('${category.id}_$_refreshToken'),
+                category: category,
+                isPrime: widget.isPrime,
+              ),
+            PublicDomainSection(
+              key: ValueKey('public_domain_$_refreshToken'),
+              isPrime: widget.isPrime,
+            ),
             const SizedBox(height: 16),
             const CommentsAndLikes(),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MediaCatalogCard extends StatefulWidget {
-  const _MediaCatalogCard({required this.item, required this.onTap});
-
-  final DemoMedia item;
-  final VoidCallback onTap;
-
-  @override
-  State<_MediaCatalogCard> createState() => _MediaCatalogCardState();
-}
-
-class _MediaCatalogCardState extends State<_MediaCatalogCard> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: _focused
-              ? Theme.of(context).colorScheme.primary
-              : Colors.transparent,
-          width: 2,
-        ),
-      ),
-      child: InkWell(
-        onTap: widget.onTap,
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        focusColor:
-            Theme.of(context).colorScheme.primary.withValues(alpha: 0.18),
-        child: SizedBox(
-          height: 176,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Container(
-                  width: double.infinity,
-                  color: const Color(0xFF25283A),
-                  child: Icon(
-                    widget.item.icon,
-                    size: 64,
-                    color: Colors.white54,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.item.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      '${widget.item.category}'
-                      '${widget.item.year == null ? '' : ' · ${widget.item.year}'}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    if (widget.item.description != null)
-                      Text(
-                        widget.item.description!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -443,114 +329,73 @@ class _ComingSoonTab extends StatelessWidget {
   }
 }
 
-class _WatchLaterTab extends StatelessWidget {
+class _WatchLaterTab extends StatefulWidget {
   const _WatchLaterTab();
 
   @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'Sonra İzle listesi boş.\nBir demo içeriği açmak için Keşfet sekmesini kullanın.',
-          textAlign: TextAlign.center,
-        ),
-      ),
-    );
-  }
+  State<_WatchLaterTab> createState() => _WatchLaterTabState();
 }
 
-class CommentsAndLikes extends StatefulWidget {
-  const CommentsAndLikes({super.key});
+class _WatchLaterTabState extends State<_WatchLaterTab> {
+  late Future<List<DemoMedia>> _saved;
 
   @override
-  State<CommentsAndLikes> createState() => _CommentsAndLikesState();
-}
-
-class _CommentsAndLikesState extends State<CommentsAndLikes> {
-  bool _liked = false;
-  bool _isSpoiler = true;
-  final _commentController = TextEditingController();
-  final _comments = <String>[];
-
-  @override
-  void dispose() {
-    _commentController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _saved = SavedMediaService.load();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text('Yorumlar & Beğeniler',
-                    style: Theme.of(context).textTheme.titleMedium),
-                const Spacer(),
-                IconButton(
-                  tooltip: _liked ? 'Beğeniyi kaldır' : 'Beğen',
-                  onPressed: () => setState(() => _liked = !_liked),
-                  icon: Icon(_liked ? Icons.favorite : Icons.favorite_border,
-                      color: _liked ? Colors.redAccent : null),
-                ),
-              ],
+    return FutureBuilder<List<DemoMedia>>(
+      future: _saved,
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          if (snapshot.hasError) {
+            return Center(child: Text('Kaydedilenler yüklenemedi: ${snapshot.error}'));
+          }
+          return const Center(child: CircularProgressIndicator());
+        }
+        final media = snapshot.data!;
+        if (media.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Sonra İzle listeniz boş.'),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Spoiler bulanıklaştır'),
-              value: _isSpoiler,
-              onChanged: (value) => setState(() => _isSpoiler = value),
-            ),
-            ImageFiltered(
-              imageFilter: _isSpoiler
-                  ? ImageFilter.blur(sigmaX: 8, sigmaY: 8)
-                  : ImageFilter.blur(sigmaX: 0, sigmaY: 0),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white10,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  _isSpoiler
-                      ? 'Spoiler içeren örnek yorum (bulanık modu)'
-                      : 'Spoiler içeren örnek yorum: Son sahne herkesi şaşırtıyor!',
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _commentController,
-              decoration: const InputDecoration(
-                labelText: 'Yorum ekle',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(
-                onPressed: () {
-                  final comment = _commentController.text.trim();
-                  if (comment.isEmpty) return;
-                  setState(() {
-                    _comments.add(comment);
-                    _commentController.clear();
-                  });
-                },
-                child: const Text('Gönder'),
-              ),
-            ),
-            for (final comment in _comments) ListTile(title: Text(comment)),
-          ],
+          );
+        }
+        return ListView.builder(
+          itemCount: media.length,
+          itemBuilder: (context, index) {
+            final item = media[index];
+            return ListTile(
+              leading: item.imageUrl == null
+                  ? Icon(item.icon)
+                  : Image.network(
+                      item.imageUrl!,
+                      width: 48,
+                      height: 68,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Icon(item.icon),
+                    ),
+              title: Text(item.title),
+              subtitle: Text(item.year?.toString() ?? item.category),
+              onTap: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TmdbDetailScreen(
+                      media: item,
+                      isPrime: false,
+                    ),
+                  ),
+                );
+                if (mounted) setState(() => _saved = SavedMediaService.load());
+              },
+            );
+          },
         ),
-      ),
+      },
     );
   }
 }
