@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/tmdb_config.dart';
+import '../services/catalog_image_url.dart';
 
 class DemoMedia {
   const DemoMedia({
@@ -104,7 +105,10 @@ class DemoMedia {
   final String? posterPath;
 
   String? get imageUrl {
-    if (posterPath == null || posterPath!.isEmpty) return null;
-    return '$tmdbImageBaseUrl$posterPath';
+    final path = posterPath;
+    final source = path == null || path.isEmpty
+        ? poster
+        : path.startsWith('http') ? path : '$tmdbImageBaseUrl$path';
+    return catalogImageUrl(source, videoUrl: url);
   }
 }

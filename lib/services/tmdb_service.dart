@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/demo_media.dart';
+import '../video/youtube_video_id.dart';
 import 'tmdb_config.dart';
 
 export 'tmdb_config.dart';
@@ -89,11 +90,13 @@ class TmdbPage {
     required this.items,
     required this.page,
     required this.totalPages,
+    this.title,
   });
 
   final List<DemoMedia> items;
   final int page;
   final int totalPages;
+  final String? title;
   bool get hasMore => page < totalPages;
 }
 
@@ -156,6 +159,9 @@ class TmdbService {
       page: (pageData['page'] as num?)?.toInt() ?? page,
       totalPages: (pageData['total_pages'] as num?)?.toInt() ??
           cachedPages.length,
+      title: categoryData is Map<String, dynamic>
+          ? categoryData['title'] as String?
+          : null,
     );
   }
 
@@ -177,6 +183,7 @@ class TmdbService {
       url: media.url,
       category: media.category,
       icon: media.icon,
+      poster: media.poster,
       isTmdb: true,
       tmdbId: media.tmdbId,
       mediaType: media.mediaType,
@@ -198,6 +205,8 @@ class TmdbService {
   }
 
   Future<String?> fetchYoutubeTrailer(DemoMedia media) async {
+    final videoId = youtubeVideoId(media.url);
+    if (videoId != null) return videoId;
     if (media.tmdbId == null) return null;
     final catalog = await _catalog();
     final trailers = catalog['trailers'];
@@ -321,7 +330,7 @@ class TmdbService {
     return DemoMedia(
       title: title.trim(),
       subtitle: overview,
-      url: '',
+      url: (item['video_url'] as String?) ?? '',
       category: category.title,
       icon: category.mediaType == 'tv'
           ? Icons.tv_outlined
@@ -330,6 +339,7 @@ class TmdbService {
       description: overview,
       type: category.mediaType,
       year: _year(releaseDate),
+      isTrailer: item['is_trailer'] == true,
       isTmdb: true,
       tmdbId: id.toInt(),
       mediaType: category.mediaType,

@@ -6,6 +6,7 @@ import '../services/share_service.dart';
 import '../services/tmdb_service.dart';
 import '../video/in_app_youtube_player.dart';
 import '../widgets/comments_and_likes.dart';
+import '../widgets/catalog_image.dart';
 
 class TmdbDetailScreen extends StatefulWidget {
   const TmdbDetailScreen({
@@ -72,7 +73,9 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
       final opened = await ShareService.shareMediaTo(
         destination: destination,
         title: widget.media.title,
-        url: 'https://www.themoviedb.org/$section/${widget.media.tmdbId}',
+        url: widget.media.url.isNotEmpty
+            ? widget.media.url
+            : 'https://www.themoviedb.org/$section/${widget.media.tmdbId}',
       );
       if (opened || !mounted) return;
     } on Exception catch (error) {
@@ -146,23 +149,12 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
               Center(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: media.imageUrl == null
-                      ? const SizedBox(
-                          width: 220,
-                          height: 320,
-                          child: Icon(Icons.movie_outlined, size: 96),
-                        )
-                      : Image.network(
-                          media.imageUrl!,
-                          width: 220,
-                          height: 320,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const SizedBox(
-                            width: 220,
-                            height: 320,
-                            child: Icon(Icons.movie_outlined, size: 96),
-                          ),
-                        ),
+                  child: CatalogImage(
+                    title: media.title,
+                    url: media.imageUrl,
+                    width: 220,
+                    height: 320,
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -183,7 +175,9 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
               FilledButton.icon(
                 onPressed: _startTrailer,
                 icon: const Icon(Icons.play_arrow),
-                label: const Text('Fragmanı İzle'),
+                label: Text(media.url.isNotEmpty && !media.isTrailer
+                    ? 'İzle'
+                    : 'Fragmanı İzle'),
               ),
               if (_trailer != null)
                 FutureBuilder<String?>(

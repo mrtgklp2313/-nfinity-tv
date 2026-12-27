@@ -1,9 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:infinity_tv/models/demo_media.dart';
 import 'package:infinity_tv/services/tmdb_service.dart';
+import 'package:infinity_tv/services/saved_media_service.dart';
+import 'package:infinity_tv/video/youtube_video_id.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> _catalog({
   List<Map<String, dynamic>> results = const [],
@@ -24,7 +29,45 @@ Map<String, dynamic> _catalog({
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('TmdbService', () {
+    test('bundled videos load offline and remain playable after saving', () async {
+      SharedPreferences.setMockInitialValues({});
+      final source = await rootBundle.loadString('assets/data/catalog.json');
+      final client = MockClient((_) async => http.Response('', 503));
+      addTearDown(client.close);
+      final service = TmdbService(
+        client: client,
+        loadBundledCatalog: () async => source,
+      );
+      final items = <DemoMedia>[];
+      for (final category in TmdbCategory.homeCategories) {
+        items.addAll((await service.fetchCategory(category)).items);
+      }
+      final videos = items.where((item) => item.url.isNotEmpty).toList();
+      expect(videos.length, greaterThanOrEqualTo(25));
+      expect(videos.map((item) => item.url).toSet().length, videos.length);
+      expect(items.any((item) => item.tmdbId! > 0), isTrue);
+      for (final item in videos) {
+        expect(youtubeVideoId(item.url), isNotNull);
+        expect(item.imageUrl,
+            'https://i.ytimg.com/vi/${youtubeVideoId(item.url)}/hqdefault.jpg');
+        expect(
+            await service.fetchYoutubeTrailer(item), youtubeVideoId(item.url));
+      }
+      final item = videos.first;
+      expect(item.isTrailer, isFalse);
+      expect(videos.where((item) => item.isTrailer), hasLength(12));
+      await SavedMediaService.setSaved(item, true);
+      final restored = (await SavedMediaService.load()).single;
+      expect(restored.url, item.url);
+      expect(restored.imageUrl, item.imageUrl);
+      expect(await service.fetchYoutubeTrailer(restored), youtubeVideoId(item.url));
+      final trailer = videos.firstWhere((item) => item.isTrailer);
+      await SavedMediaService.setSaved(trailer, true);
+      expect((await SavedMediaService.load()).last.isTrailer, isTrue);
+    });
+
     test('loads the raw GitHub cache and maps catalog movies', () async {
       final catalog = _catalog(
         results: [
@@ -54,7 +97,10 @@ void main() {
       expect(page.items.single.tmdbId, 42);
       expect(page.items.single.title, 'Film');
       expect(page.items.single.voteAverage, 8.5);
-      expect(page.items.single.imageUrl, '$tmdbImageBaseUrl/poster.jpg');
+      expect(
+        page.items.single.imageUrl,
+        'https://wsrv.nl/?url=${Uri.encodeComponent('$tmdbImageBaseUrl/poster.jpg')}&w=500&output=webp',
+      );
     });
 
     test('includes Turkish and English discovery category contracts', () {
