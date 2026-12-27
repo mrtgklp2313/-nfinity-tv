@@ -11,11 +11,13 @@ class TmdbCategorySection extends StatefulWidget {
   const TmdbCategorySection({
     required this.category,
     required this.isPrime,
+    this.service,
     super.key,
   });
 
   final TmdbCategory category;
   final bool isPrime;
+  final TmdbService? service;
 
   @override
   State<TmdbCategorySection> createState() => _TmdbCategorySectionState();
@@ -23,7 +25,7 @@ class TmdbCategorySection extends StatefulWidget {
 
 class _TmdbCategorySectionState extends State<TmdbCategorySection> {
   final _controller = ScrollController();
-  final _service = TmdbService();
+  late final _service = widget.service ?? TmdbService();
   final _items = <DemoMedia>[];
   int _page = 0;
   int _totalPages = 1;
@@ -465,7 +467,32 @@ class _TmdbPosterCardState extends State<_TmdbPosterCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: _Poster(media: widget.media)),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _Poster(media: widget.media),
+                    if (widget.media.voteAverage != null)
+                      Positioned(
+                        right: 4,
+                        bottom: 4,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black87,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Text(
+                              '★ ${widget.media.voteAverage!.toStringAsFixed(1)}',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text(

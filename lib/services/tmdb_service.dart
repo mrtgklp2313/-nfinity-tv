@@ -132,6 +132,32 @@ class TmdbService {
     final categoryData = categories is Map<String, dynamic>
         ? categories[category.id]
         : null;
+    final genre = int.tryParse(category.parameters['with_genres'] ?? '');
+    if (categoryData == null && genre != null && page == 1 &&
+        categories is Map<String, dynamic>) {
+      final seen = <int>{};
+      final items = <DemoMedia>[];
+      for (final source in TmdbCategory.homeCategories.where(
+        (source) => source.mediaType == category.mediaType,
+      )) {
+        final data = categories[source.id];
+        final pages = data is Map<String, dynamic> ? data['pages'] : null;
+        if (pages is! List) continue;
+        for (final cachedPage in pages.whereType<Map<String, dynamic>>()) {
+          final results = cachedPage['results'];
+          if (results is! List) continue;
+          for (final item in results.whereType<Map<String, dynamic>>()) {
+            final id = item['id'];
+            final genres = item['genre_ids'];
+            if (id is num && genres is List && genres.contains(genre) &&
+                seen.add(id.toInt())) {
+              items.add(_mediaFromJson(item, category));
+            }
+          }
+        }
+      }
+      return TmdbPage(items: items, page: 1, totalPages: 1);
+    }
     final pages = categoryData is Map<String, dynamic>
         ? categoryData['pages']
         : null;

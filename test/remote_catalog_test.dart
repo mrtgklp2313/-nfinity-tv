@@ -1,7 +1,11 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:infinity_tv/services/remote_catalog_service.dart';
+import 'package:infinity_tv/models/demo_media.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -29,6 +33,27 @@ void main() {
 ''';
 
   group('RemoteCatalogService', () {
+    test('bundled catalog has playable items in every category', () async {
+      final source = await rootBundle.loadString('remote/catalog.json');
+      final catalog = jsonDecode(source) as Map<String, dynamic>;
+      final items = (catalog['items'] as List)
+          .map(DemoMedia.fromJson)
+          .toList();
+      expect(items.map((item) => item.id).toSet().length, items.length);
+      for (final category in catalog['categories'] as List) {
+        expect(items.where((item) => item.category == category).length,
+            greaterThanOrEqualTo(2), reason: '$category');
+      }
+      final series = items.where((item) =>
+          item.category == 'Popüler Diziler' && item.isSeries);
+      expect(series.length, greaterThanOrEqualTo(2));
+      for (final item in series) {
+        final episodes = item.seasons.expand((season) => season.episodes);
+        expect(episodes.length, greaterThanOrEqualTo(2));
+        expect(episodes.every((episode) => episode.streamUrl.isNotEmpty), isTrue);
+      }
+    });
+
     test('loads media from the remote catalog', () async {
       final client = MockClient((request) async {
         expect(request.url.path, endsWith('/remote/catalog.json'));
