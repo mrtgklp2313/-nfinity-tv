@@ -217,6 +217,34 @@ void main() {
       expect(requests, 1);
     });
 
+    test('searches and deduplicates cached movies and series', () async {
+      final catalog = _catalog(results: [
+        {'id': 42, 'title': 'Ortak Film'},
+        {'id': 42, 'title': 'Ortak Film'},
+      ]);
+      (catalog['categories'] as Map<String, dynamic>)['popular_tv'] = {
+        'pages': [
+          {
+            'page': 1,
+            'total_pages': 1,
+            'results': [
+              {'id': 42, 'name': 'Ortak Dizi', 'first_air_date': '2020-01-01'},
+            ],
+          },
+        ],
+      };
+      final client =
+          MockClient((_) async => http.Response(jsonEncode(catalog), 200));
+      addTearDown(client.close);
+      final service = TmdbService(client: client);
+
+      final matches = await service.searchCatalog(' ortak ');
+      expect(matches.map((item) => item.mediaType), ['movie', 'tv']);
+      expect(matches.last.year, 2020);
+      expect(await service.searchCatalog('bulunamadı'), isEmpty);
+      expect(await service.searchCatalog('  '), isEmpty);
+    });
+
     test('a cache network failure still loads the bundled catalog', () async {
       final client = MockClient((_) async => http.Response('', 503));
       addTearDown(client.close);

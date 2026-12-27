@@ -13,6 +13,7 @@ the published catalog from GitHub and falls back to the bundled copy when it
 is unavailable. The separate public-domain catalog keeps the last valid
 remote download on the device and uses its bundled snapshot if no cached copy
 is available. Run the workflow to refresh the TMDB catalog after setup.
+Search covers movies and series in this cached catalog, not the full TMDB database.
 GitHub requires the workflow file on the repository's default branch for
 scheduled and manual runs; it checks out and updates `ana`.
 The bundled snapshot includes Blender open films and official YouTube trailers

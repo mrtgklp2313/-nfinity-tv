@@ -286,6 +286,7 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
         title: media.title,
         streamUrl: media.url,
         isPrime: widget.isPrime,
+        media: media,
       ),
     ));
   }
@@ -297,6 +298,7 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
         title: media.title,
         streamUrl: episode.streamUrl,
         isPrime: widget.isPrime,
+        media: media,
         seasons: media.seasons,
         initialSeasonIndex: seasonIndex,
         initialEpisodeIndex: episodeIndex,
