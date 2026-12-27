@@ -13,6 +13,10 @@ the published catalog from GitHub and falls back to the bundled copy when it
 is unavailable. Run the workflow once to populate the catalog after setup.
 GitHub requires the workflow file on the repository's default branch for
 scheduled and manual runs; it checks out and updates `ana`.
+The bundled TMDB snapshot starts empty, so metadata and trailers are unavailable
+offline until a populated snapshot is included in a subsequent app build.
+The existing public-domain catalog remains separate; verified broadcaster
+full episodes have not yet been added.
 
 The TV and desktop pairing screen is a local demonstration: its code, QR and
 status are stored on the current device and do not connect or synchronize

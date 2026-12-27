@@ -25,6 +25,7 @@ class PlayerScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!isYoutubeUrl(streamUrl)) {
       return _DirectStreamPlayerScreen(
+        key: ValueKey(streamUrl),
         title: title,
         streamUrl: streamUrl,
         isPrime: isPrime,
@@ -38,7 +39,10 @@ class PlayerScreen extends StatelessWidget {
       body: Center(
         child: videoId == null
             ? const Text('Geçersiz veya desteklenmeyen YouTube video adresi.')
-            : InAppYoutubePlayer(videoId: videoId),
+            : InAppYoutubePlayer(
+                key: ValueKey(streamUrl),
+                videoId: videoId,
+              ),
       ),
     );
   }
@@ -46,6 +50,7 @@ class PlayerScreen extends StatelessWidget {
 
 class _DirectStreamPlayerScreen extends StatefulWidget {
   const _DirectStreamPlayerScreen({
+    super.key,
     required this.title,
     required this.streamUrl,
     required this.isPrime,
