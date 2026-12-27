@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "generated_at": "bundled-fallback",
+  "categories": {
+    "now_playing": {
+      "pages": [
+        {
+          "page": 1,
+          "total_pages": 1,
+          "results": []
+        }
+      ]
+    },
+    "upcoming": {
+      "pages": [
+        {
+          "page": 1,
+          "total_pages": 1,
+          "results": []
+        }
+      ]
+    },
+    "popular_tv": {
+      "pages": [
+        {
+          "page": 1,
+          "total_pages": 1,
+          "results": []
+        }
+      ]
+    },
+    "turkish_tv": {
+      "pages": [
+        {
+          "page": 1,
+          "total_pages": 1,
+          "results": []
+        }
+      ]
+    },
+    "local_movies": {
+      "pages": [
+        {
+          "page": 1,
+          "total_pages": 1,
+          "results": []
+        }
+      ]
+    },
+    "foreign_movies": {
+      "pages": [
+        {
+          "page": 1,
+          "total_pages": 1,
+          "results": []
+        }
+      ]
+    },
+    "trending_movies": {
+      "pages": [
+        {
+          "page": 1,
+          "total_pages": 1,
+          "results": []
+        }
+      ]
+    },
+    "popular_movies": {
+      "pages": [
+        {
+          "page": 1,
+          "total_pages": 1,
+          "results": []
+        }
+      ]
+    }
+  },
+  "details": {},
+  "trailers": {}
+}
