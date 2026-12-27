@@ -10,13 +10,13 @@ quality and playback controls, spoiler comments, likes, and email reporting.
 TMDB metadata and official trailer references are refreshed by the scheduled
 catalog workflow using the `TMDB_API_KEY` GitHub Actions secret. The app reads
 the published catalog from GitHub and falls back to the bundled copy when it
-is unavailable. Run the workflow to refresh the catalog after setup.
+is unavailable. The separate public-domain catalog keeps the last valid
+remote download on the device and uses its bundled snapshot if no cached copy
+is available. Run the workflow to refresh the TMDB catalog after setup.
 GitHub requires the workflow file on the repository's default branch for
 scheduled and manual runs; it checks out and updates `ana`.
 The bundled snapshot includes Blender open films and official YouTube trailers
 as a fallback. Playback and thumbnails still require an internet connection.
-The existing public-domain catalog remains separate; verified broadcaster
-full episodes have not yet been added.
 
 The TV and desktop pairing screen is a local demonstration: its code, QR and
 status are stored on the current device and do not connect or synchronize
@@ -24,7 +24,11 @@ devices.
 
 Long-press the Infinity TV/version row in Settings to open the local admin
 panel. The initial PIN is `1453`; change it in the panel. Added media and
-announcements are stored only on that device and are not shared or synced.
+announcements are stored only on that device and are not shared automatically.
+Use the panel's catalog export to copy JSON and commit it to
+`remote/catalog.json` on `ana` to publish changes. When exporting offline,
+check that the bundled source is current before replacing the remote file,
+so newer published content is not accidentally lost.
 The PIN is a convenience gate, not protection against someone with access to
 the app's local storage. Clearing app data removes the PIN and local content.
 Only add streams you are authorized to distribute or view.

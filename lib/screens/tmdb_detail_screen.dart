@@ -7,6 +7,7 @@ import '../services/tmdb_service.dart';
 import '../video/in_app_youtube_player.dart';
 import '../widgets/comments_and_likes.dart';
 import '../widgets/catalog_image.dart';
+import 'player_screen.dart';
 
 class TmdbDetailScreen extends StatefulWidget {
   const TmdbDetailScreen({
@@ -27,12 +28,15 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
   late Future<DemoMedia> _details;
   Future<String?>? _trailer;
   bool _isSaved = false;
+  int _seasonIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _details = _service.fetchDetails(widget.media);
-    _loadSavedState();
+    _details = widget.media.isTmdb
+        ? _service.fetchDetails(widget.media)
+        : Future.value(widget.media);
+    if (widget.media.isTmdb) _loadSavedState();
   }
 
   Future<void> _loadSavedState() async {
@@ -104,12 +108,13 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
       appBar: AppBar(
         title: Text(widget.media.title, maxLines: 1),
         actions: [
-          IconButton(
+          if (widget.media.isTmdb) IconButton(
             tooltip: _isSaved ? 'Listemden çıkar' : 'Listeme kaydet',
             onPressed: _toggleSaved,
             icon: Icon(_isSaved ? Icons.bookmark : Icons.bookmark_border),
           ),
-          IconButton(
+          if (widget.media.url.isNotEmpty || widget.media.tmdbId != null)
+            IconButton(
             tooltip: 'Paylaş',
             onPressed: _share,
             icon: const Icon(Icons.share_outlined),
@@ -143,6 +148,9 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
           }
 
           final media = snapshot.data!;
+          final hasEpisodes = media.seasons.any(
+            (season) => season.episodes.any((episode) => episode.streamUrl.isNotEmpty),
+          );
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -172,10 +180,13 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
                     : 'Bu içerik için özet bulunmuyor.',
               ),
               const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: _startTrailer,
+              if (hasEpisodes || media.url.isNotEmpty || media.isTmdb)
+                FilledButton.icon(
+                onPressed: hasEpisodes || (media.url.isNotEmpty && !media.isTrailer)
+                    ? () => _playMedia(media)
+                    : _startTrailer,
                 icon: const Icon(Icons.play_arrow),
-                label: Text(media.url.isNotEmpty && !media.isTrailer
+                label: Text(hasEpisodes || (media.url.isNotEmpty && !media.isTrailer)
                     ? 'İzle'
                     : 'Fragmanı İzle'),
               ),
@@ -212,16 +223,112 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
                     );
                   },
                 ),
+              if (media.isSeries) ...[
+                const SizedBox(height: 24),
+                Text('Bölümler', style: Theme.of(context).textTheme.titleLarge),
+                if (media.seasons.isEmpty)
+                  const Text('Bu dizi için bölüm bilgisi bulunmuyor.')
+                else ...[
+                  DropdownButton<int>(
+                    value: _seasonIndex,
+                    isExpanded: true,
+                    items: [
+                      for (var index = 0; index < media.seasons.length; index++)
+                        DropdownMenuItem(
+                          value: index,
+                          child: Text(_seasonLabel(media.seasons[index])),
+                        ),
+                    ],
+                    onChanged: (index) {
+                      if (index != null) setState(() => _seasonIndex = index);
+                    },
+                  ),
+                  if (media.seasons[_seasonIndex].episodes.isEmpty)
+                    const Text('Bu sezonda bölüm bulunmuyor.'),
+                  for (var index = 0;
+                      index < media.seasons[_seasonIndex].episodes.length;
+                      index++)
+                    _episodeTile(media, _seasonIndex, index),
+                ],
+              ],
               const SizedBox(height: 20),
               CommentsAndLikes(
                 key: ValueKey(
-                  '${widget.media.mediaType}_${widget.media.tmdbId}',
+                  widget.media.id ??
+                      '${widget.media.mediaType}_${widget.media.tmdbId ?? widget.media.url}',
                 ),
               ),
             ],
           );
         },
       ),
+    );
+  }
+
+  String _seasonLabel(DemoSeason season) =>
+      season.title?.trim().isNotEmpty == true
+          ? season.title!
+          : '${season.number}. Sezon';
+
+  void _playMedia(DemoMedia media) {
+    for (var season = 0; season < media.seasons.length; season++) {
+      for (var episode = 0;
+          episode < media.seasons[season].episodes.length;
+          episode++) {
+        if (media.seasons[season].episodes[episode].streamUrl.isNotEmpty) {
+          _openEpisode(media, season, episode);
+          return;
+        }
+      }
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PlayerScreen(
+        title: media.title,
+        streamUrl: media.url,
+        isPrime: widget.isPrime,
+      ),
+    ));
+  }
+
+  void _openEpisode(DemoMedia media, int seasonIndex, int episodeIndex) {
+    final episode = media.seasons[seasonIndex].episodes[episodeIndex];
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PlayerScreen(
+        title: media.title,
+        streamUrl: episode.streamUrl,
+        isPrime: widget.isPrime,
+        seasons: media.seasons,
+        initialSeasonIndex: seasonIndex,
+        initialEpisodeIndex: episodeIndex,
+      ),
+    ));
+  }
+
+  Widget _episodeTile(DemoMedia media, int seasonIndex, int episodeIndex) {
+    final episode = media.seasons[seasonIndex].episodes[episodeIndex];
+    final duration = episode.durationMinutes;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(6),
+        child: CatalogImage(
+          title: episode.title,
+          url: episode.thumbnail,
+          videoUrl: episode.streamUrl,
+          width: 100,
+          height: 56,
+        ),
+      ),
+      title: Text('${episode.number}. ${episode.title}'),
+      subtitle: Text([
+        if (duration != null) '$duration dk',
+        if (episode.streamUrl.isEmpty) 'Yayın bulunmuyor',
+      ].join(' · ')),
+      trailing: const Icon(Icons.play_circle_outline),
+      enabled: episode.streamUrl.isNotEmpty,
+      onTap: episode.streamUrl.isEmpty
+          ? null
+          : () => _openEpisode(media, seasonIndex, episodeIndex),
     );
   }
 }

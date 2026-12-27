@@ -2,8 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:infinity_tv/services/remote_catalog_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   const catalog = '''
 {
   "categories": ["Bilim Kurgu & Korku", "Telifsiz Sinema Klasikleri"],
@@ -68,6 +72,49 @@ void main() {
         ),
         throwsA(isA<CatalogLoadException>()),
       );
+    });
+
+    test('stores valid remote data and uses it when offline', () async {
+      String? cache;
+      final online = MockClient((_) async => http.Response(catalog, 200));
+      final offline = MockClient((_) async => http.Response('', 503));
+      addTearDown(online.close);
+      addTearDown(offline.close);
+
+      await RemoteCatalogService.loadCatalog(
+        client: online,
+        saveCachedCatalog: (value) async => cache = value,
+      );
+      final items = await RemoteCatalogService.loadCatalog(
+        client: offline,
+        loadCachedCatalog: () async => cache,
+        loadLocalCatalog: () async => throw StateError('unexpected fallback'),
+      );
+      expect(items.single.title, 'Night of the Living Dead');
+    });
+
+    test('ignores a corrupt cache and uses the bundled catalog', () async {
+      final client = MockClient((_) async => http.Response('', 503));
+      addTearDown(client.close);
+      final items = await RemoteCatalogService.loadCatalog(
+        client: client,
+        loadCachedCatalog: () async => 'invalid json',
+        loadLocalCatalog: () async => catalog,
+      );
+      expect(items.single.title, 'Night of the Living Dead');
+    });
+
+    test('does not cache an invalid remote response', () async {
+      final client = MockClient((_) async => http.Response('{}', 200));
+      addTearDown(client.close);
+      var saved = false;
+      await RemoteCatalogService.loadCatalog(
+        client: client,
+        loadCachedCatalog: () async => null,
+        saveCachedCatalog: (_) async => saved = true,
+        loadLocalCatalog: () async => catalog,
+      );
+      expect(saved, isFalse);
     });
   });
 }
