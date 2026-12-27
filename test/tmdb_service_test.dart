@@ -1,141 +1,150 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:infinity_tv/models/demo_media.dart';
 import 'package:infinity_tv/services/tmdb_service.dart';
 
+const catalog = '''
+{
+  "items": [{
+    "title": "Classic", "description": "A classic",
+    "stream_url": "https://example.test/video.mp4",
+    "type": "movie", "category": "Classics"
+  }],
+  "tmdb": {
+    "categories": {
+      "now_playing": [
+        {"page": 1, "total_pages": 2, "results": [
+          {"id": 42, "title": "Film", "overview": "Özet",
+           "poster_path": "/poster.jpg", "release_date": "2025-01-02",
+           "vote_average": 8.5}
+        ]},
+        {"page": 2, "total_pages": 2, "results": [
+          {"id": 43, "title": "Film 2"}
+        ]}
+      ],
+      "turkish_tv": [
+        {"page": 1, "total_pages": 1, "results": [
+          {"id": 7, "name": "Dizi"}
+        ]}
+      ]
+    },
+    "details": {
+      "movie-42": {"title": "Film detay", "overview": "Detay",
+                   "youtube_trailer": "abc_1234567"},
+      "tv-7": {"name": "Dizi detay", "youtube_trailer": null}
+    },
+    "search": {
+      "classic": {"id": 99, "title": "Classic", "poster_path": "/night.jpg"}
+    }
+  }
+}
+''';
+
 void main() {
-  group('TmdbService', () {
-    test('requests Turkish first-page category data and maps movies', () async {
-      final client = MockClient((request) async {
-        expect(request.url.path, '/3/movie/now_playing');
-        expect(request.url.queryParameters['api_key'], 'test-key');
-        expect(request.url.queryParameters['language'], 'tr-TR');
-        expect(request.url.queryParameters['region'], 'TR');
-        expect(request.url.queryParameters['page'], '1');
+  group('TmdbService cached catalog', () {
+    late MockClient client;
+    late TmdbService service;
+
+    setUp(() {
+      client = MockClient((request) async {
+        expect(request.url.host, 'raw.githubusercontent.com');
+        expect(request.url.path, endsWith('/assets/data/catalog.json'));
+        return http.Response(catalog, 200);
+      });
+      service = TmdbService(client: client, apiKey: 'ignored');
+    });
+
+    tearDown(() {
+      service.close();
+      client.close();
+    });
+
+    test('maps cached pages and limits pagination to cached pages', () async {
+      final first = await service.fetchCategory(TmdbCategory.homeCategories[0]);
+      final second = await service.fetchCategory(
+        TmdbCategory.homeCategories[0], page: 2,
+      );
+      final missing = await service.fetchCategory(
+        TmdbCategory.homeCategories[0], page: 3,
+      );
+      expect(first.hasMore, isTrue);
+      expect(first.items.single.tmdbId, 42);
+      expect(first.items.single.imageUrl, '$tmdbImageBaseUrl/poster.jpg');
+      expect(second.items.single.title, 'Film 2');
+      expect(second.hasMore, isFalse);
+      expect(missing.items, isEmpty);
+      expect(missing.hasMore, isFalse);
+      final tv = await service.fetchCategory(TmdbCategory.homeCategories[3]);
+      expect(tv.items.single.mediaType, 'tv');
+      expect(tv.items.single.title, 'Dizi');
+    });
+
+    test('resolves details and trailer for restored saved media by ID', () async {
+      const saved = DemoMedia(
+        title: 'Film', subtitle: '', url: '', category: '',
+        icon: Icons.movie, isTmdb: true, tmdbId: 42, mediaType: 'movie',
+        year: 2025,
+      );
+      final detail = await service.fetchDetails(saved);
+      expect(detail.title, 'Film detay');
+      expect(detail.description, 'Detay');
+      expect(detail.year, 2025);
+      expect(await service.fetchYoutubeTrailer(saved), 'abc_1234567');
+      const tv = DemoMedia(
+        title: 'Dizi', subtitle: '', url: '', category: '',
+        icon: Icons.tv, isTmdb: true, tmdbId: 7, mediaType: 'tv',
+      );
+      expect((await service.fetchDetails(tv)).title, 'Dizi detay');
+      expect(await service.fetchYoutubeTrailer(tv), isNull);
+    });
+
+    test('returns original media when saved item is no longer cached', () async {
+      const saved = DemoMedia(
+        title: 'Old', subtitle: '', url: '', category: '',
+        icon: Icons.movie, isTmdb: true, tmdbId: 100, mediaType: 'movie',
+      );
+      expect(await service.fetchDetails(saved), same(saved));
+      expect(await service.fetchYoutubeTrailer(saved), isNull);
+    });
+
+    test('searches only the cached poster index', () async {
+      expect((await service.searchMovie(' Classic '))?.posterPath, '/night.jpg');
+      expect(await service.searchMovie('missing'), isNull);
+    });
+
+    test('does not pin an obsolete catalog in a service instance', () async {
+      var requests = 0;
+      final changing = MockClient((_) async {
+        requests++;
         return http.Response(
-          '''
-          {
-            "page": 1,
-            "total_pages": 2,
-            "results": [{
-              "id": 42,
-              "title": "Film",
-              "overview": "Özet",
-              "poster_path": "/poster.jpg",
-              "release_date": "2025-01-02",
-              "vote_average": 8.5
-            }]
-          }
-          ''',
+          requests == 1 ? catalog : catalog.replaceFirst('"Film"', '"Updated"'),
           200,
         );
       });
-      addTearDown(client.close);
-      final service = TmdbService(client: client, apiKey: 'test-key');
-
-      final page = await service.fetchCategory(
-        TmdbCategory.homeCategories.first,
+      addTearDown(changing.close);
+      final refreshing = TmdbService(client: changing);
+      expect(
+        (await refreshing.fetchCategory(TmdbCategory.homeCategories[0]))
+            .items.single.title,
+        'Film',
       );
+      expect(
+        (await refreshing.fetchCategory(TmdbCategory.homeCategories[0]))
+            .items.single.title,
+        'Updated',
+      );
+    });
 
-      expect(page.hasMore, isTrue);
+    test('uses bundled data after remote failure', () async {
+      final offline = MockClient((_) async => http.Response('', 503));
+      addTearDown(offline.close);
+      final fallback = TmdbService(
+        client: offline, loadLocalCatalog: () async => catalog,
+      );
+      final page = await fallback.fetchCategory(TmdbCategory.homeCategories[0]);
       expect(page.items.single.tmdbId, 42);
-      expect(page.items.single.title, 'Film');
-      expect(page.items.single.voteAverage, 8.5);
-      expect(page.items.single.imageUrl, '$tmdbImageBaseUrl/poster.jpg');
-    });
-
-    test('maps Turkish television discovery route and query parameters',
-        () async {
-      final client = MockClient((request) async {
-        expect(request.url.path, '/3/discover/tv');
-        expect(request.url.queryParameters['with_origin_country'], 'TR');
-        expect(request.url.queryParameters['sort_by'], 'popularity.desc');
-        expect(request.url.queryParameters['language'], 'tr-TR');
-        return http.Response(
-          '{"page":1,"total_pages":1,"results":[{"id":7,"name":"Dizi"}]}',
-          200,
-        );
-      });
-      addTearDown(client.close);
-
-      final page = await TmdbService(
-        client: client,
-        apiKey: 'test-key',
-      ).fetchCategory(TmdbCategory.homeCategories[3]);
-
-      expect(page.items.single.mediaType, 'tv');
-      expect(page.items.single.title, 'Dizi');
-    });
-
-    test('uses the official YouTube trailer key', () async {
-      final client = MockClient((request) async {
-        expect(request.url.queryParameters['language'], 'tr-TR');
-        if (request.url.path == '/3/movie/now_playing') {
-          return http.Response(
-            '{"page":1,"total_pages":1,"results":[{"id":42,"title":"Film"}]}',
-            200,
-          );
-        }
-        expect(request.url.path, '/3/movie/42/videos');
-        return http.Response(
-          '{"results":[{"site":"YouTube","type":"Trailer","key":"abc123"}]}',
-          200,
-        );
-      });
-      addTearDown(client.close);
-      final service = TmdbService(client: client, apiKey: 'test-key');
-      final media = TmdbCategory.homeCategories.first;
-      final item = (await service.fetchCategory(media)).items.first;
-
-      expect(await service.fetchYoutubeTrailer(item), 'abc123');
-    });
-
-    test('searches movie posters through TMDB search', () async {
-      final client = MockClient((request) async {
-        expect(request.url.path, '/3/search/movie');
-        expect(
-          request.url.queryParameters['query'],
-          'Night of the Living Dead',
-        );
-        expect(request.url.queryParameters['api_key'], 'test-key');
-        expect(request.url.queryParameters['language'], 'tr-TR');
-        return http.Response(
-          '{"results":[{"id":99,"title":"Night","poster_path":"/night.jpg"}]}',
-          200,
-        );
-      });
-      addTearDown(client.close);
-
-      final media = await TmdbService(
-        client: client,
-        apiKey: 'test-key',
-      ).searchMovie('Night of the Living Dead');
-
-      expect(media?.tmdbId, 99);
-      expect(media?.posterPath, '/night.jpg');
-    });
-
-    test('sends an explicit page number for subsequent category pages',
-        () async {
-      final client = MockClient((request) async {
-        expect(request.url.queryParameters['page'], '2');
-        return http.Response(
-          '{"page":2,"total_pages":2,"results":[]}',
-          200,
-        );
-      });
-      addTearDown(client.close);
-
-      final page = await TmdbService(
-        client: client,
-        apiKey: 'test-key',
-      ).fetchCategory(
-        TmdbCategory.homeCategories.first,
-        page: 2,
-      );
-
-      expect(page.page, 2);
-      expect(page.hasMore, isFalse);
     });
   });
 }

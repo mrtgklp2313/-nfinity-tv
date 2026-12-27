@@ -6,6 +6,8 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../services/share_service.dart';
+import 'youtube_player_screen.dart';
+import 'youtube_video_id.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
@@ -34,10 +36,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _audioEnabled = true;
   bool _dataSaver = false;
   String? _errorMessage;
+  String? _youtubeVideoId;
 
   @override
   void initState() {
     super.initState();
+    _youtubeVideoId = youtubeVideoIdFromUrl(widget.streamUrl);
+    if (_youtubeVideoId != null) return;
+
     _errorSubscription = _player.stream.error.listen((message) {
       if (message.isNotEmpty && mounted) {
         setState(() => _errorMessage =
@@ -53,8 +59,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
-    unawaited(_errorSubscription.cancel());
-    unawaited(_player.dispose());
+    if (_youtubeVideoId == null) {
+      unawaited(_errorSubscription.cancel());
+      unawaited(_player.dispose());
+    }
     super.dispose();
   }
 
@@ -103,6 +111,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final youtubeVideoId = _youtubeVideoId;
+    if (youtubeVideoId != null) {
+      return YoutubePlayerScreen(
+        title: widget.title,
+        videoId: youtubeVideoId,
+        shareUrl: widget.streamUrl,
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(

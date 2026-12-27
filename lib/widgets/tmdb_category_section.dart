@@ -103,7 +103,7 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
           ],
         ),
         SizedBox(
-          height: 254,
+          height: _items.isEmpty && !_loading && _error == null ? 72 : 254,
           child: _error != null && _items.isEmpty
               ? Center(
                   child: TextButton.icon(
@@ -112,7 +112,13 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
                     label: const Text('TMDB yüklenemedi · Yeniden dene'),
                   ),
                 )
-              : ListView.separated(
+              : _loading && _items.isEmpty
+                  ? const _PosterSkeletonList()
+                  : _items.isEmpty
+                      ? const Center(
+                          child: Text('Bu kategoride şu anda içerik yok.'),
+                        )
+                  : ListView.separated(
                   controller: _controller,
                   scrollDirection: Axis.horizontal,
                   itemCount: _items.length + (_loading || _error != null ? 1 : 0),
@@ -227,7 +233,9 @@ class _TmdbCategoryScreenState extends State<TmdbCategoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.category.title)),
-      body: ListView.builder(
+      body: _items.isEmpty && !_loading && _error == null
+          ? const Center(child: Text('Bu kategoride şu anda içerik yok.'))
+          : ListView.builder(
         controller: _controller,
         itemCount: _items.length + (_loading || _error != null ? 1 : 0),
         itemBuilder: (context, index) {
@@ -278,50 +286,11 @@ class PublicDomainSection extends StatefulWidget {
 
 class _PublicDomainSectionState extends State<PublicDomainSection> {
   late Future<List<DemoMedia>> _catalog;
-  final _tmdb = TmdbService();
 
   @override
   void initState() {
     super.initState();
-    _catalog = _loadCatalog();
-  }
-
-  Future<List<DemoMedia>> _loadCatalog() async {
-    final catalog = await RemoteCatalogService.loadCatalog();
-    return Future.wait(catalog.map((media) async {
-      try {
-        final englishTitle = media.title.split(' (').first.trim();
-        var match = await _tmdb.searchMovie(englishTitle);
-        if (match == null && englishTitle != media.title) {
-          match = await _tmdb.searchMovie(media.title);
-        }
-        if (match == null) return media;
-        return DemoMedia(
-          title: media.title,
-          subtitle: media.subtitle,
-          url: media.url,
-          category: media.category,
-          icon: media.icon,
-          id: media.id,
-          description: media.description,
-          type: media.type,
-          year: media.year,
-          isPrime: media.isPrime,
-          isTrailer: media.isTrailer,
-          tmdbId: match.tmdbId,
-          posterPath: match.posterPath,
-        );
-      } catch (error) {
-        debugPrint('TMDB poster lookup failed for ${media.title}: $error');
-        return media;
-      }
-    }));
-  }
-
-  @override
-  void dispose() {
-    _tmdb.close();
-    super.dispose();
+    _catalog = RemoteCatalogService.loadCatalog();
   }
 
   @override
@@ -340,9 +309,17 @@ class _PublicDomainSectionState extends State<PublicDomainSection> {
             SizedBox(
               height: 254,
               child: snapshot.hasError
-                  ? Center(child: Text('Katalog yüklenemedi: ${snapshot.error}'))
+                  ? Center(
+                      child: TextButton.icon(
+                        onPressed: () => setState(
+                          () => _catalog = RemoteCatalogService.loadCatalog(),
+                        ),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Katalog yüklenemedi · Yeniden dene'),
+                      ),
+                    )
                   : snapshot.connectionState == ConnectionState.waiting
-                      ? const Center(child: CircularProgressIndicator())
+                      ? const _PosterSkeletonList()
                       : ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: items.length,
@@ -366,6 +343,49 @@ class _PublicDomainSectionState extends State<PublicDomainSection> {
           ],
         );
       },
+    );
+  }
+}
+
+class _PosterSkeletonList extends StatelessWidget {
+  const _PosterSkeletonList();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.surfaceContainerHighest;
+    return Semantics(
+      label: 'İçerikler yükleniyor',
+      child: ExcludeSemantics(
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 4,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (context, index) => SizedBox(
+            width: 140,
+            child: Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: Container(color: color)),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(height: 10, color: color),
+                        const SizedBox(height: 6),
+                        Container(width: 72, height: 10, color: color),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
