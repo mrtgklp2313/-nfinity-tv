@@ -724,6 +724,12 @@ class _DiscoverTabState extends State<_DiscoverTab> {
           (item.description?.toLowerCase().contains(query) ?? false);
       return matchesCategory && matchesQuery;
     }).toList();
+    final fullLengthMedia = remoteMedia.where((item) =>
+        !item.isTrailer && !item.isPrime &&
+        (item.url.isNotEmpty ||
+            item.seasons.any((season) =>
+                season.episodes.any((episode) => episode.streamUrl.isNotEmpty))))
+        .toList();
     return RefreshIndicator(
       onRefresh: _refreshCatalog,
       child: ListView(
@@ -872,6 +878,22 @@ class _DiscoverTabState extends State<_DiscoverTab> {
               ),
             ),
             const SizedBox(height: 16),
+            if (fullLengthMedia.isNotEmpty)
+              _RemoteMediaRow(
+                category: 'Tam Bölüm & Film İzle (Ücretsiz)',
+                media: fullLengthMedia,
+                isPrime: widget.isPrime,
+                onPlay: widget.onPlayMedia,
+                homeWatchlist: widget.homeWatchlist,
+                onSetHomeSaved: widget.onSetHomeSaved,
+              ),
+            if (_selectedCategory == 0)
+              for (final category in TmdbCategory.turkishShowcase)
+                TmdbCategorySection(
+                  key: ValueKey('${category.id}_showcase_$_refreshToken'),
+                  category: category,
+                  isPrime: widget.isPrime,
+                ),
             for (final category in adminMedia.map((item) => item.category).toSet())
               _AdminMediaRow(
                 category: category,
@@ -1102,6 +1124,9 @@ class _RemoteMediaRow extends StatelessWidget {
                                 item,
                                 isPrime: isPrime,
                                 onPlay: onPlay,
+                                showDetails: true,
+                                saved: saved,
+                                onSetSaved: (value) => onSetHomeSaved(item, value),
                               ),
                               child: CatalogImage(
                                 title: item.title,
@@ -1130,6 +1155,9 @@ class _RemoteMediaRow extends StatelessWidget {
                           item,
                           isPrime: isPrime,
                           onPlay: onPlay,
+                          showDetails: true,
+                          saved: saved,
+                          onSetSaved: (value) => onSetHomeSaved(item, value),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(8),
@@ -1260,11 +1288,20 @@ void _openCatalogMedia(
   DemoMedia media, {
   required bool isPrime,
   required Future<void> Function(DemoMedia media) onPlay,
+  bool showDetails = false,
+  bool saved = false,
+  Future<void> Function(bool)? onSetSaved,
 }) {
-  if (media.isSeries || media.url.isEmpty || media.isTrailer) {
+  if (showDetails || media.isSeries || media.url.isEmpty || media.isTrailer) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => TmdbDetailScreen(media: media, isPrime: isPrime),
+        builder: (_) => TmdbDetailScreen(
+          media: media,
+          isPrime: isPrime,
+          initiallySaved: saved,
+          onSetSaved: onSetSaved,
+          onPlay: onPlay,
+        ),
       ),
     );
     return;

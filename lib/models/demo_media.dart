@@ -23,6 +23,8 @@ class DemoMedia {
     this.voteAverage,
     this.releaseDate,
     this.posterPath,
+    this.backdropPath,
+    this.cast = const [],
     this.seasons = const [],
   });
 
@@ -116,6 +118,8 @@ class DemoMedia {
   final double? voteAverage;
   final String? releaseDate;
   final String? posterPath;
+  final String? backdropPath;
+  final List<String> cast;
   final List<DemoSeason> seasons;
 
   String? get imageUrl {

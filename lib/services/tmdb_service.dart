@@ -23,6 +23,7 @@ class TmdbCategory {
     required this.path,
     this.parameters = const {},
     this.mediaType = 'movie',
+    this.sourceIds = const [],
   });
 
   final String id;
@@ -30,6 +31,29 @@ class TmdbCategory {
   final String path;
   final Map<String, String> parameters;
   final String mediaType;
+  final List<String> sourceIds;
+
+  static const turkishShowcase = [
+    TmdbCategory(
+      id: 'showcase_turkish_tv',
+      title: 'Popüler Türk Dizileri',
+      path: '/discover/tv',
+      mediaType: 'tv',
+      sourceIds: ['turkish_tv'],
+    ),
+    TmdbCategory(
+      id: 'turkish_cinema',
+      title: 'Türk Sineması Seçkisi',
+      path: '/discover/movie',
+      sourceIds: ['local_movies', 'top_rated_turkish_movies'],
+    ),
+    TmdbCategory(
+      id: 'turkey_releases',
+      title: "Türkiye'de Vizyondakiler & Yakında",
+      path: '/movie/now_playing',
+      sourceIds: ['now_playing', 'upcoming'],
+    ),
+  ];
 
   static const homeCategories = [
     TmdbCategory(
@@ -82,6 +106,16 @@ class TmdbCategory {
       title: 'Uluslararası Popüler Filmler',
       path: '/movie/popular',
     ),
+    TmdbCategory(
+      id: 'top_rated_turkish_movies',
+      title: 'En Beğenilen Türk Filmleri',
+      path: '/discover/movie',
+      parameters: {
+        'with_origin_country': 'TR',
+        'vote_count.gte': '50',
+        'sort_by': 'vote_average.desc',
+      },
+    ),
   ];
 }
 
@@ -127,6 +161,21 @@ class TmdbService {
     TmdbCategory category, {
     int page = 1,
   }) async {
+    if (category.sourceIds.isNotEmpty) {
+      if (page != 1) {
+        return TmdbPage(items: const [], page: page, totalPages: 1);
+      }
+      final seen = <int?>{};
+      final items = <DemoMedia>[];
+      for (final id in category.sourceIds) {
+        final source = TmdbCategory.homeCategories.firstWhere(
+          (entry) => entry.id == id,
+        );
+        final result = await fetchCategory(source);
+        items.addAll(result.items.where((item) => seen.add(item.tmdbId)));
+      }
+      return TmdbPage(items: items, page: 1, totalPages: 1);
+    }
     final catalog = await _catalog();
     final categories = catalog['categories'];
     final categoryData = categories is Map<String, dynamic>
@@ -203,6 +252,8 @@ class TmdbService {
     if (data is! Map<String, dynamic>) return media;
 
     final overview = (data['overview'] as String?)?.trim() ?? '';
+    final credits = data['credits'];
+    final cast = credits is Map<String, dynamic> ? credits['cast'] : null;
     return DemoMedia(
       title: _title(data, media.mediaType) ?? media.title,
       subtitle: media.subtitle,
@@ -219,6 +270,15 @@ class TmdbService {
           (data['first_air_date'] as String?) ??
           media.releaseDate,
       posterPath: (data['poster_path'] as String?) ?? media.posterPath,
+      backdropPath: (data['backdrop_path'] as String?) ?? media.backdropPath,
+      cast: cast is List
+          ? cast.whereType<Map<String, dynamic>>()
+              .map((person) => person['name'])
+              .whereType<String>()
+              .where((name) => name.isNotEmpty)
+              .take(8)
+              .toList()
+          : media.cast,
       description: overview.isEmpty ? media.description : overview,
       year: _year(
         (data['release_date'] as String?) ??

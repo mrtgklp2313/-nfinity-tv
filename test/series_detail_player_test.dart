@@ -93,6 +93,24 @@ void main() {
     expect(find.text('1. İlk bölüm'), findsNothing);
   });
 
+  testWidgets('published media detail can update the home watchlist', (tester) async {
+    bool? saved;
+    await tester.pumpWidget(MaterialApp(
+      home: TmdbDetailScreen(
+        media: media,
+        isPrime: false,
+        onSetSaved: (value) async {
+          saved = value;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Listeme kaydet'));
+    await tester.pumpAndSettle();
+    expect(saved, isTrue);
+    expect(find.byTooltip('Listemden çıkar'), findsOneWidget);
+  });
+
   testWidgets('switches episodes without leaving the player', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: PlayerScreen(

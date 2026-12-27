@@ -64,6 +64,11 @@ jobs:
                   {"with_origin_country": "TR", "sort_by": "popularity.desc"},
                   "movie",
               ),
+              "top_rated_turkish_movies": (
+                  "/discover/movie",
+                  {"with_origin_country": "TR", "vote_count.gte": 50, "sort_by": "vote_average.desc"},
+                  "movie",
+              ),
               "foreign_movies": (
                   "/discover/movie",
                   {"with_original_language": "en", "sort_by": "popularity.desc"},
@@ -135,8 +140,8 @@ jobs:
               detail = get_json(
                   f"/{media_type}/{item_id}",
                   {
-                      "append_to_response": "videos",
-                      "include_video_language": "tr-TR,en-US,null",
+                      "append_to_response": "videos,credits",
+                      "include_video_language": "tr,en,null",
                   },
               )
               if not isinstance(detail, dict):

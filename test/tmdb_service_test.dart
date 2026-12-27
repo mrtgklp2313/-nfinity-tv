@@ -124,6 +124,11 @@ void main() {
     });
 
     test('includes Turkish and English discovery category contracts', () {
+      expect(TmdbCategory.turkishShowcase.map((category) => category.title), [
+        'Popüler Türk Dizileri',
+        'Türk Sineması Seçkisi',
+        "Türkiye'de Vizyondakiler & Yakında",
+      ]);
       final local = TmdbCategory.homeCategories
           .singleWhere((category) => category.id == 'local_movies');
       final foreign = TmdbCategory.homeCategories
@@ -133,6 +138,48 @@ void main() {
       expect(local.parameters['with_origin_country'], 'TR');
       expect(foreign.path, '/discover/movie');
       expect(foreign.parameters['with_original_language'], 'en');
+      final topRated = TmdbCategory.homeCategories
+          .singleWhere((category) => category.id == 'top_rated_turkish_movies');
+      expect(topRated.parameters, {
+        'with_origin_country': 'TR',
+        'vote_count.gte': '50',
+        'sort_by': 'vote_average.desc',
+      });
+    });
+
+    test('combines showcase sources without duplicates and handles missing sources',
+        () async {
+      final catalog = _catalog(results: [
+        {'id': 1, 'title': 'Vizyonda'},
+      ]);
+      final categories = catalog['categories'] as Map<String, dynamic>;
+      categories['upcoming'] = {
+        'pages': [
+          {'page': 1, 'results': [
+            {'id': 1, 'title': 'Vizyonda'},
+            {'id': 2, 'title': 'Yakında'},
+          ]},
+        ],
+      };
+      categories['local_movies'] = {
+        'pages': [
+          {'page': 1, 'results': [
+            {'id': 3, 'title': 'Türk Filmi'},
+          ]},
+        ],
+      };
+      final client =
+          MockClient((_) async => http.Response(jsonEncode(catalog), 200));
+      addTearDown(client.close);
+      final service = TmdbService(client: client);
+
+      final releases = await service.fetchCategory(TmdbCategory.turkishShowcase[2]);
+      expect(releases.items.map((item) => item.title), ['Vizyonda', 'Yakında']);
+      expect(releases.hasMore, isFalse);
+      expect((await service.fetchCategory(TmdbCategory.turkishShowcase[1]))
+          .items.single.title, 'Türk Filmi');
+      expect((await service.fetchCategory(TmdbCategory.turkishShowcase[2], page: 2))
+          .items, isEmpty);
     });
 
     test('derives missing genre categories from cached movies only', () async {
@@ -215,6 +262,8 @@ void main() {
                   'title': 'Film (cached)',
                   'overview': 'Açıklama',
                   'vote_average': 8.0,
+                  'backdrop_path': '/backdrop.jpg',
+                  'credits': {'cast': [{'name': 'Oyuncu'}]},
                 },
               },
               trailers: {'movie-42': 'abc123'},
@@ -235,6 +284,8 @@ void main() {
       final details = await service.fetchDetails(item);
       expect(details.title, 'Film (cached)');
       expect(details.description, 'Açıklama');
+      expect(details.backdropPath, '/backdrop.jpg');
+      expect(details.cast, ['Oyuncu']);
       expect(await service.fetchYoutubeTrailer(item), 'abc123');
       expect(requests, 1);
     });
