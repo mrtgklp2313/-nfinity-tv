@@ -1,0 +1,189 @@
+name: Sync TMDB catalog
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-catalog-ana
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out ana
+        uses: actions/checkout@v4
+        with:
+          ref: ana
+          fetch-depth: 0
+
+      - name: Fast-forward to current ana
+        run: |
+          git fetch origin ana
+          git merge --ff-only origin/ana
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Fetch and build catalog
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          from pathlib import Path
+
+          api_key = os.environ.get("TMDB_API_KEY", "")
+          if not api_key:
+              raise SystemExit("TMDB_API_KEY repository secret is required.")
+
+          base_url = "https://api.themoviedb.org/3"
+          definitions = {
+              "now_playing": ("/movie/now_playing", {"region": "TR"}, "movie"),
+              "upcoming": ("/movie/upcoming", {"region": "TR"}, "movie"),
+              "popular_tv": ("/tv/popular", {}, "tv"),
+              "turkish_tv": (
+                  "/discover/tv",
+                  {"with_origin_country": "TR", "sort_by": "popularity.desc"},
+                  "tv",
+              ),
+              "local_movies": (
+                  "/discover/movie",
+                  {"with_origin_country": "TR", "sort_by": "popularity.desc"},
+                  "movie",
+              ),
+              "foreign_movies": (
+                  "/discover/movie",
+                  {"with_original_language": "en", "sort_by": "popularity.desc"},
+                  "movie",
+              ),
+              "trending_movies": ("/trending/movie/week", {}, "movie"),
+              "popular_movies": ("/movie/popular", {}, "movie"),
+          }
+
+          def get_json(path, parameters=None, language="tr-TR"):
+              query = {
+                  "api_key": api_key,
+                  "language": language,
+                  **(parameters or {}),
+              }
+              url = f"{base_url}{path}?{urllib.parse.urlencode(query)}"
+              for attempt in range(5):
+                  request = urllib.request.Request(
+                      url, headers={"Accept": "application/json"}
+                  )
+                  try:
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          return json.load(response)
+                  except urllib.error.HTTPError as error:
+                      if error.code not in (429, 500, 502, 503, 504) or attempt == 4:
+                          raise
+                      retry_after = error.headers.get("Retry-After", "")
+                      try:
+                          delay = min(max(int(retry_after), 1), 30)
+                      except ValueError:
+                          delay = 2 ** attempt
+                      time.sleep(delay)
+                  except (TimeoutError, urllib.error.URLError):
+                      if attempt == 4:
+                          raise
+                      time.sleep(2 ** attempt)
+              raise RuntimeError("TMDB request retry limit exceeded")
+
+          catalog = {
+              "version": 1,
+              "categories": {},
+              "details": {},
+              "trailers": {},
+          }
+          unique_items = {}
+          for category_id, (path, parameters, media_type) in definitions.items():
+              response = get_json(path, {**parameters, "page": 1})
+              results = response.get("results")
+              if not isinstance(results, list):
+                  raise ValueError(f"TMDB returned invalid results for {category_id}")
+              items = [
+                  item for item in results
+                  if isinstance(item, dict) and isinstance(item.get("id"), int)
+              ]
+              catalog["categories"][category_id] = {
+                  "pages": [{
+                      "page": 1,
+                      "total_pages": 1,
+                      "results": items,
+                  }]
+              }
+              for item in items:
+                  unique_items[(media_type, item["id"])] = item
+
+          if not unique_items:
+              raise ValueError("TMDB returned no catalog items; keeping the prior cache.")
+
+          for media_type, item_id in unique_items:
+              detail = get_json(
+                  f"/{media_type}/{item_id}",
+                  {
+                      "append_to_response": "videos",
+                      "include_video_language": "tr-TR,en-US,null",
+                  },
+              )
+              if not isinstance(detail, dict):
+                  raise ValueError(f"TMDB returned invalid details for {media_type}-{item_id}")
+              key = f"{media_type}-{item_id}"
+              catalog["details"][key] = detail
+              video_data = detail.get("videos")
+              videos = (
+                  video_data.get("results", [])
+                  if isinstance(video_data, dict)
+                  else []
+              )
+              if not isinstance(videos, list):
+                  videos = []
+              trailer = next(
+                  (
+                      video.get("key")
+                      for video in videos
+                      if isinstance(video, dict)
+                      and video.get("official") is True
+                      and video.get("site") == "YouTube"
+                      and video.get("type") == "Trailer"
+                      and isinstance(video.get("key"), str)
+                      and video["key"]
+                  ),
+                  None,
+              )
+              if trailer:
+                  catalog["trailers"][key] = trailer
+              time.sleep(0.05)
+
+          destination = Path("assets/data/catalog.json")
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          destination.write_text(
+              json.dumps(catalog, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Commit and push catalog
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- assets/data/catalog.json
+          if git diff --cached --quiet; then
+            echo "Catalog is unchanged."
+            exit 0
+          fi
+          git commit -m "Sync TMDB catalog"
+          git push origin HEAD:ana

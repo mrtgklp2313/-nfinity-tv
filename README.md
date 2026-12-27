@@ -7,18 +7,28 @@ playlists.
 Features include Prime demo subscription status, AdMob banners, a media player,
 quality and playback controls, spoiler comments, likes, and email reporting.
 
+TMDB metadata and official trailer references are refreshed by the scheduled
+catalog workflow using the `TMDB_API_KEY` GitHub Actions secret. The app reads
+the published catalog from GitHub and falls back to the bundled copy when it
+is unavailable. Run the workflow once to populate the catalog after setup.
+GitHub requires the workflow file on the repository's default branch for
+scheduled and manual runs; it checks out and updates `ana`.
+
+The TV and desktop pairing screen is a local demonstration: its code, QR and
+status are stored on the current device and do not connect or synchronize
+devices.
+
 ## Build
 
 ```sh
 flutter create --platforms=android .
 flutter pub get
 flutter test
-flutter build apk --release --no-shrink --dart-define=TMDB_API_KEY=YOUR_TMDB_API_KEY
+flutter build apk --release --no-shrink
 ```
 
-TMDB API credentials are injected at build time and are not committed in the
-source. For GitHub Actions, add a repository Actions secret named
-`TMDB_API_KEY`; the APK workflow passes it to Flutter using `--dart-define`.
-The workflow also configures the generated Android project with shrinking
+For catalog updates, add a repository Actions secret named `TMDB_API_KEY`;
+the API key is not needed in the app build. The APK workflow configures the
+generated Android project with shrinking
 disabled and enables `FLAG_SECURE`. Locally generated Android projects do not
 include those workflow-specific settings.

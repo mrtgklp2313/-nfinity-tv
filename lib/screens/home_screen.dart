@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -11,6 +12,7 @@ import '../services/share_service.dart';
 import '../services/tmdb_service.dart';
 import '../widgets/comments_and_likes.dart';
 import '../widgets/tmdb_category_section.dart';
+import 'device_link_screen.dart';
 import 'prime_screen.dart';
 import 'tmdb_detail_screen.dart';
 
@@ -26,13 +28,28 @@ class _HomeScreenState extends State<HomeScreen>
   late final TabController _tabs;
   bool _isPrime = false;
   BannerAd? _bannerAd;
+  bool _bannerLoading = false;
+  int _savedRevision = 0;
 
   @override
   void initState() {
     super.initState();
     _tabs = TabController(length: 3, vsync: this);
+    _tabs.addListener(_onTabChanged);
     _loadPrime();
     _checkForUpdate();
+  }
+
+  void _onTabChanged() {
+    if ((_tabs.index == 0 || _tabs.index == 2) && !_tabs.indexIsChanging) {
+      setState(() => _savedRevision++);
+    }
+  }
+
+  void _openDeviceLink() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const DeviceLinkScreen()),
+    );
   }
 
   Future<void> _loadPrime() async {
@@ -105,19 +122,31 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _loadBanner() {
-    if (_isPrime || _bannerAd != null) return;
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS) ||
+        _isPrime ||
+        _bannerAd != null ||
+        _bannerLoading) {
+      return;
+    }
+    _bannerLoading = true;
     final ad = BannerAd(
       size: AdSize.banner,
       adUnitId: 'ca-app-pub-3940256099942544/6300978111',
       listener: BannerAdListener(
         onAdLoaded: (loadedAd) {
+          _bannerLoading = false;
           if (mounted && loadedAd is BannerAd) {
             setState(() => _bannerAd = loadedAd);
           } else {
             loadedAd.dispose();
           }
         },
-        onAdFailedToLoad: (failedAd, _) => failedAd.dispose(),
+        onAdFailedToLoad: (failedAd, _) {
+          _bannerLoading = false;
+          failedAd.dispose();
+        },
       ),
       request: const AdRequest(),
     );
@@ -126,6 +155,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    _tabs.removeListener(_onTabChanged);
     _tabs.dispose();
     _bannerAd?.dispose();
     super.dispose();
@@ -147,14 +177,14 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         actions: [
           IconButton(
-            tooltip: 'Uygulamayı Paylaş',
-            onPressed: _shareApp,
-            icon: const Icon(Icons.share_outlined),
+            tooltip: 'Cihazı eşleştir',
+            onPressed: _openDeviceLink,
+            icon: const Icon(Icons.devices),
           ),
-          TextButton.icon(
+          IconButton(
+            tooltip: _isPrime ? 'Prime' : 'Prime ol',
             onPressed: _openPrime,
             icon: Icon(_isPrime ? Icons.workspace_premium : Icons.diamond_outlined),
-            label: Text(_isPrime ? 'Prime' : 'Prime ol'),
           ),
           IconButton(
             tooltip: 'Ayarlar',
@@ -185,9 +215,9 @@ class _HomeScreenState extends State<HomeScreen>
             child: TabBarView(
               controller: _tabs,
               children: [
-                _DiscoverTab(isPrime: _isPrime),
-                const _ComingSoonTab(),
-                const _WatchLaterTab(),
+                _DiscoverTab(isPrime: _isPrime, savedRevision: _savedRevision),
+                _ComingSoonTab(isPrime: _isPrime),
+                _WatchLaterTab(key: ValueKey(_savedRevision), isPrime: _isPrime),
               ],
             ),
           ),
@@ -214,6 +244,14 @@ class _HomeScreenState extends State<HomeScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              ListTile(
+                leading: const Icon(Icons.devices),
+                title: const Text('Cihazı eşleştir'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _openDeviceLink();
+                },
+              ),
               ListTile(
                 leading: const Icon(Icons.share_outlined),
                 title: const Text('Uygulamayı Paylaş'),
@@ -253,8 +291,9 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
 class _DiscoverTab extends StatefulWidget {
-  const _DiscoverTab({required this.isPrime});
+  const _DiscoverTab({required this.isPrime, required this.savedRevision});
   final bool isPrime;
+  final int savedRevision;
 
   @override
   State<_DiscoverTab> createState() => _DiscoverTabState();
@@ -262,8 +301,38 @@ class _DiscoverTab extends StatefulWidget {
 
 class _DiscoverTabState extends State<_DiscoverTab> {
   int _refreshToken = 0;
+  int _selectedCategory = 0;
+
+  static const _filters = [
+    'Tümü',
+    'Türk Dizileri',
+    'Yerli Filmler',
+    'Yabancı Filmler',
+    'Yakında',
+  ];
+  static const _localMovies = TmdbCategory(
+    id: 'local_movies',
+    title: 'Yerli Filmler',
+    path: '/discover/movie',
+    parameters: {'with_origin_country': 'TR', 'sort_by': 'popularity.desc'},
+  );
+  static const _foreignMovies = TmdbCategory(
+    id: 'foreign_movies',
+    title: 'Yabancı Filmler · İngilizce',
+    path: '/discover/movie',
+    parameters: {'with_original_language': 'en', 'sort_by': 'popularity.desc'},
+  );
+
+  List<TmdbCategory> get _categories => switch (_selectedCategory) {
+        1 => [TmdbCategory.homeCategories[3]],
+        2 => [_localMovies],
+        3 => [_foreignMovies],
+        4 => [TmdbCategory.homeCategories[1]],
+        _ => TmdbCategory.homeCategories,
+      };
 
   Future<void> _refreshCatalog() async {
+    TmdbService.invalidateCache();
     setState(() => _refreshToken++);
     await Future<void>.delayed(const Duration(milliseconds: 300));
   }
@@ -273,56 +342,280 @@ class _DiscoverTabState extends State<_DiscoverTab> {
     return RefreshIndicator(
       onRefresh: _refreshCatalog,
       child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              'Açık kaynak demolar',
-              style: Theme.of(context).textTheme.headlineSmall,
+            _FeaturedHero(
+              key: ValueKey('hero_$_refreshToken'),
+              isPrime: widget.isPrime,
+              savedRevision: widget.savedRevision,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 20),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: FocusTraversalGroup(
+                child: Row(
+                  children: [
+                    for (var index = 0; index < _filters.length; index++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(_filters[index]),
+                          selected: _selectedCategory == index,
+                          onSelected: (_) =>
+                              setState(() => _selectedCategory = index),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             Text(
-              'Telif açısından güvenli, ücretsiz ve yasal demo içerikler. '
               'This product uses the TMDB API but is not endorsed or certified by TMDB.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Colors.white70,
                   ),
             ),
             const SizedBox(height: 16),
-            for (final category in TmdbCategory.homeCategories)
+            for (final category in _categories)
               TmdbCategorySection(
                 key: ValueKey('${category.id}_$_refreshToken'),
                 category: category,
                 isPrime: widget.isPrime,
               ),
-            PublicDomainSection(
-              key: ValueKey('public_domain_$_refreshToken'),
-              isPrime: widget.isPrime,
-            ),
-            const SizedBox(height: 16),
-            const CommentsAndLikes(),
+            if (_selectedCategory == 0) ...[
+              PublicDomainSection(
+                key: ValueKey('public_domain_$_refreshToken'),
+                isPrime: widget.isPrime,
+              ),
+              const SizedBox(height: 16),
+              const CommentsAndLikes(),
+            ],
           ],
       ),
     );
   }
 }
 
+class _FeaturedHero extends StatefulWidget {
+  const _FeaturedHero({
+    required this.isPrime,
+    required this.savedRevision,
+    super.key,
+  });
+
+  final bool isPrime;
+  final int savedRevision;
+
+  @override
+  State<_FeaturedHero> createState() => _FeaturedHeroState();
+}
+
+class _FeaturedHeroState extends State<_FeaturedHero> {
+  final _service = TmdbService();
+  late Future<DemoMedia?> _featured;
+  DemoMedia? _media;
+  bool? _saved;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _featured = _loadFeatured();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FeaturedHero oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.savedRevision != oldWidget.savedRevision && _media != null) {
+      _loadSaved(_media!);
+    }
+  }
+
+  Future<DemoMedia?> _loadFeatured() async {
+    final page = await _service.fetchCategory(TmdbCategory.homeCategories[0]);
+    if (page.items.isEmpty) return null;
+    final media = page.items.first;
+    _media = media;
+    await _loadSaved(media);
+    return media;
+  }
+
+  Future<void> _loadSaved(DemoMedia media) async {
+    try {
+      final saved = await SavedMediaService.contains(media);
+      if (mounted) setState(() => _saved = saved);
+    } on Exception catch (error) {
+      debugPrint('Could not load saved state: $error');
+    }
+  }
+
+  Future<void> _toggleSaved(DemoMedia media) async {
+    if (_saved == null || _saving) return;
+    final saved = !_saved!;
+    setState(() => _saving = true);
+    try {
+      await SavedMediaService.setSaved(media, saved);
+      if (mounted) setState(() => _saved = saved);
+    } on Exception catch (error) {
+      debugPrint('Could not save media: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Liste güncellenemedi.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openDetails(DemoMedia media) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TmdbDetailScreen(media: media, isPrime: widget.isPrime),
+      ),
+    );
+    if (mounted) await _loadSaved(media);
+  }
+
+  @override
+  void dispose() {
+    _service.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<DemoMedia?>(
+      future: _featured,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox(
+            height: 260,
+            child: Center(
+              child: CircularProgressIndicator(semanticsLabel: 'Öne çıkan yükleniyor'),
+            ),
+          );
+        }
+        final media = snapshot.data;
+        if (snapshot.hasError || media == null) {
+          return SizedBox(
+            height: 160,
+            child: Center(
+              child: TextButton.icon(
+                onPressed: () => setState(() {
+                  _saved = null;
+                  _featured = _loadFeatured();
+                }),
+                icon: const Icon(Icons.refresh),
+                label: Text(snapshot.hasError
+                    ? 'Öne çıkan yüklenemedi · Yeniden dene'
+                    : 'Öne çıkan bulunamadı · Yeniden dene'),
+              ),
+            ),
+          );
+        }
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 280),
+            decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest),
+            child: Stack(
+              children: [
+                if (media.imageUrl != null)
+                  Positioned.fill(
+                    child: Image.network(
+                      media.imageUrl!,
+                      fit: BoxFit.cover,
+                      alignment: Alignment.topCenter,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                  ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.94),
+                          Colors.black.withValues(alpha: 0.55),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('ÖNE ÇIKAN', style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: 8),
+                      Text(
+                        media.title,
+                        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      if (media.description?.isNotEmpty == true) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          media.description!,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: () => _openDetails(media),
+                            icon: const Icon(Icons.play_arrow),
+                            label: const Text('İzleme seçenekleri'),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: _saved == null || _saving
+                                ? null
+                                : () => _toggleSaved(media),
+                            icon: Icon(_saved == true
+                                ? Icons.bookmark
+                                : Icons.bookmark_border),
+                            label: Text(_saved == true
+                                ? 'Listemden çıkar'
+                                : 'Sonra İzle'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _ComingSoonTab extends StatelessWidget {
-  const _ComingSoonTab();
+  const _ComingSoonTab({required this.isPrime});
+  final bool isPrime;
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: const [
-        ListTile(
-          leading: Icon(Icons.movie_creation_outlined),
-          title: Text('Yeni açık kaynak kısa film koleksiyonu'),
-          subtitle: Text('Yakında'),
-        ),
-        ListTile(
-          leading: Icon(Icons.animation_outlined),
-          title: Text('Animasyon demo seçkisi'),
-          subtitle: Text('Yakında'),
+      children: [
+        TmdbCategorySection(
+          category: TmdbCategory.homeCategories[1],
+          isPrime: isPrime,
         ),
       ],
     );
@@ -330,7 +623,8 @@ class _ComingSoonTab extends StatelessWidget {
 }
 
 class _WatchLaterTab extends StatefulWidget {
-  const _WatchLaterTab();
+  const _WatchLaterTab({required this.isPrime, super.key});
+  final bool isPrime;
 
   @override
   State<_WatchLaterTab> createState() => _WatchLaterTabState();
@@ -386,7 +680,7 @@ class _WatchLaterTabState extends State<_WatchLaterTab> {
                   MaterialPageRoute<void>(
                     builder: (_) => TmdbDetailScreen(
                       media: item,
-                      isPrime: false,
+                      isPrime: widget.isPrime,
                     ),
                   ),
                 );
