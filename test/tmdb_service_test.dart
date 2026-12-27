@@ -44,24 +44,26 @@ void main() {
       for (final category in TmdbCategory.homeCategories) {
         items.addAll((await service.fetchCategory(category)).items);
       }
-      expect(items.length, greaterThanOrEqualTo(25));
-      expect(items.map((item) => item.url).toSet().length, items.length);
-      for (final item in items) {
+      final videos = items.where((item) => item.url.isNotEmpty).toList();
+      expect(videos.length, greaterThanOrEqualTo(25));
+      expect(videos.map((item) => item.url).toSet().length, videos.length);
+      expect(items.any((item) => item.tmdbId! > 0), isTrue);
+      for (final item in videos) {
         expect(youtubeVideoId(item.url), isNotNull);
         expect(item.imageUrl,
             'https://i.ytimg.com/vi/${youtubeVideoId(item.url)}/hqdefault.jpg');
         expect(
             await service.fetchYoutubeTrailer(item), youtubeVideoId(item.url));
       }
-      final item = items.first;
+      final item = videos.first;
       expect(item.isTrailer, isFalse);
-      expect(items.where((item) => item.isTrailer), hasLength(12));
+      expect(videos.where((item) => item.isTrailer), hasLength(12));
       await SavedMediaService.setSaved(item, true);
       final restored = (await SavedMediaService.load()).single;
       expect(restored.url, item.url);
       expect(restored.imageUrl, item.imageUrl);
       expect(await service.fetchYoutubeTrailer(restored), youtubeVideoId(item.url));
-      final trailer = items.firstWhere((item) => item.isTrailer);
+      final trailer = videos.firstWhere((item) => item.isTrailer);
       await SavedMediaService.setSaved(trailer, true);
       expect((await SavedMediaService.load()).last.isTrailer, isTrue);
     });
