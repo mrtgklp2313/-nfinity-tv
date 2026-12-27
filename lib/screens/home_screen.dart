@@ -394,7 +394,7 @@ class _WatchLaterTabState extends State<_WatchLaterTab> {
               },
             );
           },
-        ),
+        );
       },
     );
   }
