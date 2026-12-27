@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/demo_media.dart';
 import '../services/admin_service.dart';
 import '../services/app_update_service.dart';
+import '../services/playback_history_service.dart';
 import '../services/remote_catalog_service.dart';
 import '../services/saved_media_service.dart';
 import '../services/share_service.dart';
@@ -104,6 +105,8 @@ class _HomeScreenState extends State<HomeScreen>
   int _savedRevision = 0;
   List<AdminMedia> _adminMedia = [];
   List<DemoMedia> _recentlyPlayed = [];
+  List<PlaybackHistoryEntry> _continueWatching = [];
+  int _historyLoadGeneration = 0;
   List<DemoMedia> _homeWatchlist = [];
   String _announcement = '';
 
@@ -115,7 +118,24 @@ class _HomeScreenState extends State<HomeScreen>
     _loadPrime();
     _loadAdmin();
     _loadRecentlyPlayed();
+    PlaybackHistoryService.revision.addListener(_loadPlaybackHistory);
+    _loadPlaybackHistory();
     _checkForUpdate();
+  }
+
+  Future<void> _loadPlaybackHistory() async {
+    final generation = ++_historyLoadGeneration;
+    try {
+      final entries = await PlaybackHistoryService.load();
+      if (!mounted || generation != _historyLoadGeneration) return;
+      final seen = <String>{};
+      setState(() => _continueWatching = entries
+          .where((entry) => seen.add(entry.mediaKey))
+          .take(10)
+          .toList());
+    } on Object catch (error) {
+      debugPrint('Could not load playback history: $error');
+    }
   }
 
   Future<void> _loadRecentlyPlayed() async {
@@ -320,6 +340,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    PlaybackHistoryService.revision.removeListener(_loadPlaybackHistory);
     _tabs.removeListener(_onTabChanged);
     _tabs.dispose();
     _bannerAd?.dispose();
@@ -381,7 +402,7 @@ class _HomeScreenState extends State<HomeScreen>
                   isPrime: _isPrime,
                   savedRevision: _savedRevision,
                   adminMedia: _adminMedia,
-                  recentlyPlayed: _recentlyPlayed,
+                  recentlyPlayed: _continueWatching,
                   homeWatchlist: _homeWatchlist,
                   onPlayMedia: _recordRecentlyPlayed,
                   onSetHomeSaved: _setHomeSaved,
@@ -525,7 +546,7 @@ class _DiscoverTab extends StatefulWidget {
   final bool isPrime;
   final int savedRevision;
   final List<AdminMedia> adminMedia;
-  final List<DemoMedia> recentlyPlayed;
+  final List<PlaybackHistoryEntry> recentlyPlayed;
   final List<DemoMedia> homeWatchlist;
   final Future<void> Function(DemoMedia media) onPlayMedia;
   final Future<void> Function(DemoMedia media, bool saved) onSetHomeSaved;
@@ -540,7 +561,7 @@ class _DiscoverTabState extends State<_DiscoverTab> {
   int _selectedCategory = 0;
   final _searchController = TextEditingController();
   final _searchService = TmdbService();
-  Future<DemoMedia?>? _searchResult;
+  Future<List<DemoMedia>>? _searchResult;
   String _searchQuery = '';
   List<DemoMedia> _remoteMedia = [];
   bool _remoteLoading = true;
@@ -648,7 +669,7 @@ class _DiscoverTabState extends State<_DiscoverTab> {
       _searchQuery = query;
       _searchResult = query.length < 2
           ? null
-          : _searchService.searchMovie(query);
+          : _searchService.searchCatalog(query);
     });
   }
 
@@ -758,7 +779,7 @@ class _DiscoverTabState extends State<_DiscoverTab> {
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _search(),
               decoration: InputDecoration(
-                hintText: 'Film veya dizi ara',
+                hintText: 'Katalogda film veya dizi ara',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: IconButton(
                   tooltip: 'Ara',
@@ -774,7 +795,7 @@ class _DiscoverTabState extends State<_DiscoverTab> {
                 child: Text('Aramak için en az 2 karakter yazın.'),
               ),
             if (_searchResult != null)
-              FutureBuilder<DemoMedia?>(
+              FutureBuilder<List<DemoMedia>>(
                 future: _searchResult,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
@@ -783,8 +804,8 @@ class _DiscoverTabState extends State<_DiscoverTab> {
                       child: Center(child: CircularProgressIndicator()),
                     );
                   }
-                  final result = snapshot.data;
-                  if (snapshot.hasError || result == null) {
+                  final results = snapshot.data ?? const <DemoMedia>[];
+                  if (snapshot.hasError || results.isEmpty) {
                     if (remoteMedia.isNotEmpty || adminMedia.isNotEmpty) {
                       return const SizedBox.shrink();
                     }
@@ -793,28 +814,33 @@ class _DiscoverTabState extends State<_DiscoverTab> {
                       title: Text('Eşleşen içerik bulunamadı.'),
                     );
                   }
-                  return Card(
-                    child: ListTile(
-                      leading: CatalogImage(
-                        title: result.title,
-                        url: result.imageUrl,
-                        width: 48,
-                        height: 68,
-                      ),
-                      title: Text(result.title),
-                      subtitle: Text(
-                        '${result.year ?? ''} · ${result.category}',
-                      ),
-                      trailing: const Icon(Icons.info_outline),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => TmdbDetailScreen(
-                            media: result,
-                            isPrime: widget.isPrime,
+                  return Column(
+                    children: [
+                      for (final result in results)
+                        Card(
+                          child: ListTile(
+                            leading: CatalogImage(
+                              title: result.title,
+                              url: result.imageUrl,
+                              width: 48,
+                              height: 68,
+                            ),
+                            title: Text(result.title),
+                            subtitle: Text(
+                              '${result.year ?? ''} · ${result.category}',
+                            ),
+                            trailing: const Icon(Icons.info_outline),
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => TmdbDetailScreen(
+                                  media: result,
+                                  isPrime: widget.isPrime,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
+                    ],
                   );
                 },
               ),
@@ -823,7 +849,6 @@ class _DiscoverTabState extends State<_DiscoverTab> {
               _RecentlyPlayedRow(
                 media: widget.recentlyPlayed,
                 isPrime: widget.isPrime,
-                onPlay: widget.onPlayMedia,
               ),
             ],
             const SizedBox(height: 20),
@@ -1239,6 +1264,7 @@ void _openCatalogMedia(
         title: media.title,
         streamUrl: media.url,
         isPrime: isPrime,
+        media: media,
       ),
     ),
   );
@@ -1359,12 +1385,10 @@ class _RecentlyPlayedRow extends StatelessWidget {
   const _RecentlyPlayedRow({
     required this.media,
     required this.isPrime,
-    required this.onPlay,
   });
 
-  final List<DemoMedia> media;
+  final List<PlaybackHistoryEntry> media;
   final bool isPrime;
-  final Future<void> Function(DemoMedia media) onPlay;
 
   @override
   Widget build(BuildContext context) {
@@ -1383,18 +1407,38 @@ class _RecentlyPlayedRow extends StatelessWidget {
             itemCount: media.length,
             separatorBuilder: (_, __) => const SizedBox(width: 12),
             itemBuilder: (context, index) {
-              final item = media[index];
+              final entry = media[index];
+              final item = entry.media;
               return SizedBox(
                 width: 144,
                 child: Card(
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
-                    onTap: () => _openCatalogMedia(
-                      context,
-                      item,
-                      isPrime: isPrime,
-                      onPlay: onPlay,
-                    ),
+                    onTap: () {
+                      var seasonIndex = 0;
+                      var episodeIndex = 0;
+                      if (entry.seasonNumber != null) {
+                        seasonIndex = item.seasons.indexWhere(
+                          (season) => season.number == entry.seasonNumber,
+                        );
+                        if (seasonIndex < 0) return;
+                        episodeIndex = item.seasons[seasonIndex].episodes.indexWhere(
+                          (episode) => episode.number == entry.episodeNumber,
+                        );
+                        if (episodeIndex < 0) return;
+                      }
+                      Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => PlayerScreen(
+                          title: item.title,
+                          streamUrl: entry.streamUrl,
+                          isPrime: isPrime,
+                          media: item,
+                          seasons: item.seasons,
+                          initialSeasonIndex: seasonIndex,
+                          initialEpisodeIndex: episodeIndex,
+                        ),
+                      ));
+                    },
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1421,7 +1465,10 @@ class _RecentlyPlayedRow extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.all(8),
                           child: Text(
-                            item.title,
+                            entry.seasonNumber == null
+                                ? item.title
+                                : '${item.title} · ${entry.seasonNumber}. Sezon '
+                                    '${entry.episodeNumber}. Bölüm',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),

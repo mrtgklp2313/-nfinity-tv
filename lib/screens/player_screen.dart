@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../models/demo_media.dart';
+import '../services/playback_history_service.dart';
 import '../services/share_service.dart';
 import '../video/in_app_youtube_player.dart';
 import '../video/youtube_video_id.dart';
@@ -19,6 +20,7 @@ class PlayerScreen extends StatefulWidget {
     this.seasons = const [],
     this.initialSeasonIndex = 0,
     this.initialEpisodeIndex = 0,
+    this.media,
   });
 
   final String title;
@@ -27,6 +29,7 @@ class PlayerScreen extends StatefulWidget {
   final List<DemoSeason> seasons;
   final int initialSeasonIndex;
   final int initialEpisodeIndex;
+  final DemoMedia? media;
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -77,12 +80,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final title = episode == null
         ? widget.title
         : '${widget.title} · ${episode.number}. ${episode.title}';
+    final media = widget.media ??
+        DemoMedia(
+          title: widget.title,
+          subtitle: '',
+          url: widget.streamUrl,
+          category: widget.seasons.isEmpty ? 'Film' : 'Dizi',
+          icon: Icons.movie,
+          type: widget.seasons.isEmpty ? 'movie' : 'series',
+          seasons: widget.seasons,
+        );
+    final history = PlaybackHistoryEntry(
+      media: media,
+      streamUrl: streamUrl,
+      position: Duration.zero,
+      duration: Duration.zero,
+      seasonNumber: episode == null ? null : widget.seasons[_seasonIndex].number,
+      episodeNumber: episode?.number,
+    );
     if (!isYoutubeUrl(streamUrl)) {
       return _DirectStreamPlayerScreen(
+        key: ValueKey((history.key, streamUrl)),
         title: title,
         streamUrl: streamUrl,
         isPrime: widget.isPrime,
         episodeMenu: _episodeMenu(),
+        history: history,
       );
     }
 
@@ -97,8 +120,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         child: videoId == null
             ? const Text('Geçersiz veya desteklenmeyen YouTube video adresi.')
             : InAppYoutubePlayer(
-                key: ValueKey(streamUrl),
+                key: ValueKey((history.key, streamUrl)),
                 videoId: videoId,
+                history: history,
               ),
       ),
     );
@@ -111,12 +135,14 @@ class _DirectStreamPlayerScreen extends StatefulWidget {
     required this.title,
     required this.streamUrl,
     required this.isPrime,
+    required this.history,
     this.episodeMenu,
   });
 
   final String title;
   final String streamUrl;
   final bool isPrime;
+  final PlaybackHistoryEntry history;
   final Widget? episodeMenu;
 
   @override
@@ -124,7 +150,8 @@ class _DirectStreamPlayerScreen extends StatefulWidget {
       _DirectStreamPlayerScreenState();
 }
 
-class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
+class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen>
+    with WidgetsBindingObserver {
   late final Player _player = Player();
   late final VideoController _videoController = VideoController(_player);
   late final StreamSubscription<String> _errorSubscription;
@@ -137,16 +164,36 @@ class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
   String? _errorMessage;
   Future<void> _openQueue = Future.value();
   int _openGeneration = 0;
+  Timer? _progressTimer;
+  bool _ready = false;
+  bool _completed = false;
+  StreamSubscription<bool>? _completedSubscription;
+  StreamSubscription<bool>? _playingSubscription;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _errorSubscription = _player.stream.error.listen((message) {
       if (message.isNotEmpty && mounted) {
         setState(() => _errorMessage =
             'Bu demo yayın şu anda açılamıyor. İnternet bağlantınızı kontrol edin.');
       }
     });
+    _completedSubscription = _player.stream.completed.listen((completed) {
+      if (completed && _ready) {
+        _completed = true;
+        _saveProgress(completed: true);
+      }
+    });
+    _playingSubscription = _player.stream.playing.listen((playing) {
+      if (playing) {
+        _completed = false;
+      } else {
+        _saveProgress();
+      }
+    });
+    _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) => _saveProgress());
     _queueStream(widget.streamUrl);
   }
 
@@ -154,6 +201,9 @@ class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
   void didUpdateWidget(covariant _DirectStreamPlayerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.streamUrl != oldWidget.streamUrl) {
+      _saveProgress();
+      _ready = false;
+      _completed = false;
       _errorMessage = null;
       _queueStream(widget.streamUrl);
     }
@@ -164,7 +214,19 @@ class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
     _openQueue = _openQueue.then((_) async {
       if (!mounted || generation != _openGeneration) return;
       try {
-        await _player.open(Media(url));
+        final position = await PlaybackHistoryService.positionFor(widget.history);
+        if (!mounted || generation != _openGeneration) return;
+        await _player.open(Media(url), play: false);
+        if (!mounted || generation != _openGeneration) return;
+        final duration = _player.state.duration;
+        if (duration > Duration.zero && position >= duration) {
+          unawaited(PlaybackHistoryService.save(widget.history, completed: true));
+        } else if (position > Duration.zero) {
+          await _player.seek(position);
+        }
+        if (!mounted || generation != _openGeneration) return;
+        _ready = true;
+        await _player.play();
       } catch (_) {
         if (mounted && generation == _openGeneration) {
           setState(() => _errorMessage =
@@ -176,9 +238,33 @@ class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _progressTimer?.cancel();
+    _saveProgress();
+    _openGeneration++;
     unawaited(_errorSubscription.cancel());
-    unawaited(_player.dispose());
+    unawaited(_completedSubscription?.cancel());
+    unawaited(_playingSubscription?.cancel());
+    unawaited(_openQueue.whenComplete(() => _player.dispose()));
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _saveProgress();
+  }
+
+  void _saveProgress({bool completed = false}) {
+    if (!_ready || (_completed && !completed)) return;
+    final history = widget.history;
+    unawaited(PlaybackHistoryService.save(PlaybackHistoryEntry(
+      media: history.media,
+      streamUrl: history.streamUrl,
+      seasonNumber: history.seasonNumber,
+      episodeNumber: history.episodeNumber,
+      position: _player.state.position,
+      duration: _player.state.duration,
+    ), completed: completed));
   }
 
   Future<void> _seekBy(Duration offset) async {

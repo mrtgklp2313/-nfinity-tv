@@ -5,27 +5,35 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
+import '../services/playback_history_service.dart';
 import 'youtube_video_id.dart';
 
 class InAppYoutubePlayer extends StatefulWidget {
-  const InAppYoutubePlayer({required this.videoId, super.key});
+  const InAppYoutubePlayer({required this.videoId, this.history, super.key});
 
   final String videoId;
+  final PlaybackHistoryEntry? history;
 
   @override
   State<InAppYoutubePlayer> createState() => _InAppYoutubePlayerState();
 }
 
-class _InAppYoutubePlayerState extends State<InAppYoutubePlayer> {
+class _InAppYoutubePlayerState extends State<InAppYoutubePlayer>
+    with WidgetsBindingObserver {
   YoutubePlayerController? _controller;
   StreamSubscription<YoutubePlayerValue>? _subscription;
   Timer? _loadingTimer;
   String? _error;
   bool _muted = false;
+  Timer? _progressTimer;
+  Future<void> _captureQueue = Future.value();
+  bool _ready = false;
+  bool _completed = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initialize();
   }
 
@@ -43,6 +51,11 @@ class _InAppYoutubePlayerState extends State<InAppYoutubePlayer> {
 
     YoutubePlayerController? controller;
     try {
+      final history = widget.history;
+      final position = history == null
+          ? Duration.zero
+          : await PlaybackHistoryService.positionFor(history);
+      if (!mounted) return;
       controller = YoutubePlayerController(
         key: widget.videoId,
         params: const YoutubePlayerParams(
@@ -97,6 +110,18 @@ class _InAppYoutubePlayerState extends State<InAppYoutubePlayer> {
         if (value.hasError && mounted) {
           setState(() => _error = 'Bu YouTube videosu oynatılamıyor.');
         }
+        if (value.playerState == PlayerState.playing) {
+          _ready = true;
+          _completed = false;
+        } else if (value.playerState == PlayerState.ended && _ready) {
+          _completed = true;
+          _captureProgress(controller!, completed: true);
+        } else if (value.playerState == PlayerState.paused && _ready) {
+          _captureProgress(controller!);
+        }
+      });
+      _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        _captureProgress(controller!);
       });
       _loadingTimer = Timer(const Duration(seconds: 30), () {
         if (mounted) {
@@ -104,7 +129,10 @@ class _InAppYoutubePlayerState extends State<InAppYoutubePlayer> {
         }
       });
       setState(() => _controller = controller);
-      unawaited(controller.loadVideoById(videoId: widget.videoId).catchError((_) {
+      unawaited(controller.loadVideoById(
+        videoId: widget.videoId,
+        startSeconds: position.inMilliseconds / 1000,
+      ).catchError((_) {
         if (mounted) setState(() => _error = 'YouTube oynatıcı yüklenemedi.');
       }));
     } catch (_) {
@@ -115,11 +143,50 @@ class _InAppYoutubePlayerState extends State<InAppYoutubePlayer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _loadingTimer?.cancel();
+    _progressTimer?.cancel();
     unawaited(_subscription?.cancel());
     final controller = _controller;
-    if (controller != null) unawaited(controller.close());
+    if (controller != null) {
+      _captureProgress(controller);
+      unawaited(_captureQueue.whenComplete(() => controller.close()));
+    }
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final controller = _controller;
+    if (state != AppLifecycleState.resumed && controller != null) {
+      _captureProgress(controller);
+    }
+  }
+
+  void _captureProgress(YoutubePlayerController controller, {bool completed = false}) {
+    final history = widget.history;
+    if (history == null || !_ready || (_completed && !completed)) return;
+    _captureQueue = PlaybackHistoryService.capture(() async {
+      try {
+        final position = completed
+            ? 0.0
+            : await controller.currentTime.timeout(const Duration(seconds: 2));
+        final duration = completed
+            ? 0.0
+            : await controller.duration.timeout(const Duration(seconds: 2));
+        if (!position.isFinite || !duration.isFinite) return null;
+        return PlaybackHistoryEntry(
+          media: history.media,
+          streamUrl: history.streamUrl,
+          seasonNumber: history.seasonNumber,
+          episodeNumber: history.episodeNumber,
+          position: Duration(milliseconds: (position * 1000).round()),
+          duration: Duration(milliseconds: (duration * 1000).round()),
+        );
+      } catch (_) {
+        return null;
+      }
+    }, completed: completed);
   }
 
   Future<void> _seek(YoutubePlayerController controller, int seconds) async {

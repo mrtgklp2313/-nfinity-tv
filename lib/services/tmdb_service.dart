@@ -254,6 +254,38 @@ class TmdbService {
     );
   }
 
+  Future<List<DemoMedia>> searchCatalog(String query) async {
+    final normalizedQuery = query.trim().toLowerCase();
+    if (normalizedQuery.isEmpty) return const [];
+    final catalog = await _catalog();
+    final categories = catalog['categories'];
+    if (categories is! Map<String, dynamic>) return const [];
+
+    final matches = <DemoMedia>[];
+    final seen = <String>{};
+    for (final category in TmdbCategory.homeCategories) {
+      final data = categories[category.id];
+      final pages = data is Map<String, dynamic> ? data['pages'] : null;
+      if (pages is! List) continue;
+      for (final page in pages.whereType<Map<String, dynamic>>()) {
+        final results = page['results'];
+        if (results is! List) continue;
+        for (final item in results.whereType<Map<String, dynamic>>()) {
+          final title = _title(item, category.mediaType);
+          final id = item['id'];
+          if (title == null ||
+              !title.toLowerCase().contains(normalizedQuery) ||
+              id is! num ||
+              !seen.add('${category.mediaType}-${id.toInt()}')) {
+            continue;
+          }
+          matches.add(_mediaFromJson(item, category));
+        }
+      }
+    }
+    return matches;
+  }
+
   Future<Map<String, dynamic>> _catalog() {
     if (_usesSharedClient) {
       return _sharedCatalogFuture ??= _loadCatalog();
