@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/demo_media.dart';
 import '../services/saved_media_service.dart';
 import '../services/share_service.dart';
 import '../services/tmdb_service.dart';
+import '../video/in_app_youtube_player.dart';
 import '../widgets/comments_and_likes.dart';
 
 class TmdbDetailScreen extends StatefulWidget {
@@ -26,9 +26,6 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
   late Future<DemoMedia> _details;
   Future<String?>? _trailer;
   bool _isSaved = false;
-  WebViewController? _youtubeController;
-  String? _youtubeKey;
-  Object? _trailerPlayerError;
 
   @override
   void initState() {
@@ -90,29 +87,6 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
   void _startTrailer() {
     if (_trailer != null) return;
     setState(() => _trailer = _service.fetchYoutubeTrailer(widget.media));
-  }
-
-  Future<void> _loadTrailerPlayer(String key) async {
-    if (_youtubeKey == key) return;
-    final controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted);
-    try {
-      await controller.loadRequest(
-        Uri.https(
-          'www.youtube-nocookie.com',
-          '/embed/$key',
-          const {'autoplay': '1', 'playsinline': '1', 'rel': '0'},
-        ),
-      );
-      if (!mounted) return;
-      setState(() {
-        _youtubeKey = key;
-        _youtubeController = controller;
-      });
-    } on Exception catch (error) {
-      if (!mounted) return;
-      setState(() => _trailerPlayerError = error);
-    }
   }
 
   @override
@@ -216,16 +190,19 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
                   future: _trailer,
                   builder: (context, trailerSnapshot) {
                     if (trailerSnapshot.hasError) {
-                      return Text(
-                        'Fragman alınamadı: ${trailerSnapshot.error}',
+                      return Column(
+                        children: [
+                          const Text('Fragman alınamadı.'),
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _trailer = _service.fetchYoutubeTrailer(widget.media);
+                            }),
+                            child: const Text('Yeniden dene'),
+                          ),
+                        ],
                       );
                     }
-                    if (_trailerPlayerError != null) {
-                      return Text(
-                        'YouTube oynatıcı açılamadı: $_trailerPlayerError',
-                      );
-                    }
-                    if (!trailerSnapshot.hasData) {
+                    if (trailerSnapshot.connectionState != ConnectionState.done) {
                       return const Padding(
                         padding: EdgeInsets.all(24),
                         child: Center(child: CircularProgressIndicator()),
@@ -233,18 +210,11 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
                     }
                     final key = trailerSnapshot.data;
                     if (key == null) {
-                      return const Text('Resmi YouTube fragmanı bulunamadı.');
+                      return const Text('YouTube fragmanı bulunamadı.');
                     }
-                    if (_youtubeController == null) {
-                      _loadTrailerPlayer(key);
-                      return const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    return SizedBox(
-                      height: 230,
-                      child: WebViewWidget(controller: _youtubeController!),
+                    return InAppYoutubePlayer(
+                      key: ValueKey(key),
+                      videoId: key,
                     );
                   },
                 ),
