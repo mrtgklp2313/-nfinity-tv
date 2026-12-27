@@ -10,11 +10,11 @@ quality and playback controls, spoiler comments, likes, and email reporting.
 TMDB metadata and official trailer references are refreshed by the scheduled
 catalog workflow using the `TMDB_API_KEY` GitHub Actions secret. The app reads
 the published catalog from GitHub and falls back to the bundled copy when it
-is unavailable. Run the workflow once to populate the catalog after setup.
+is unavailable. Run the workflow to refresh the catalog after setup.
 GitHub requires the workflow file on the repository's default branch for
 scheduled and manual runs; it checks out and updates `ana`.
-The bundled TMDB snapshot starts empty, so metadata and trailers are unavailable
-offline until a populated snapshot is included in a subsequent app build.
+The bundled snapshot includes Blender open films and official YouTube trailers
+as a fallback. Playback and thumbnails still require an internet connection.
 The existing public-domain catalog remains separate; verified broadcaster
 full episodes have not yet been added.
 

@@ -5,6 +5,7 @@ import '../screens/player_screen.dart';
 import '../screens/tmdb_detail_screen.dart';
 import '../services/remote_catalog_service.dart';
 import '../services/tmdb_service.dart';
+import 'catalog_image.dart';
 
 class TmdbCategorySection extends StatefulWidget {
   const TmdbCategorySection({
@@ -28,6 +29,7 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
   int _totalPages = 1;
   bool _loading = false;
   Object? _error;
+  String? _title;
 
   @override
   void initState() {
@@ -56,6 +58,7 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
         _items.addAll(result.items);
         _page = result.page;
         _totalPages = result.totalPages;
+        _title = result.title;
         _loading = false;
       });
     } on Object catch (error) {
@@ -85,7 +88,7 @@ class _TmdbCategorySectionState extends State<TmdbCategorySection> {
           children: [
             Expanded(
               child: Text(
-                widget.category.title,
+                _title ?? widget.category.title,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -177,6 +180,7 @@ class _TmdbCategoryScreenState extends State<TmdbCategoryScreen> {
   int _totalPages = 1;
   bool _loading = false;
   Object? _error;
+  String? _title;
 
   @override
   void initState() {
@@ -205,6 +209,7 @@ class _TmdbCategoryScreenState extends State<TmdbCategoryScreen> {
         _items.addAll(result.items);
         _page = result.page;
         _totalPages = result.totalPages;
+        _title = result.title;
         _loading = false;
       });
     } on Object catch (error) {
@@ -228,7 +233,7 @@ class _TmdbCategoryScreenState extends State<TmdbCategoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.category.title)),
+      appBar: AppBar(title: Text(_title ?? widget.category.title)),
       body: ListView.builder(
         controller: _controller,
         itemCount: _items.length + (_loading || _error != null ? 1 : 0),
@@ -306,6 +311,7 @@ class _PublicDomainSectionState extends State<PublicDomainSection> {
           icon: media.icon,
           id: media.id,
           description: media.description,
+          poster: media.poster,
           type: media.type,
           year: media.year,
           isPrime: media.isPrime,
@@ -490,26 +496,11 @@ class _Poster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = media.imageUrl;
-    if (imageUrl == null) {
-      return Container(
-        width: width,
-        height: height,
-        color: const Color(0xFF25283A),
-        child: Icon(media.icon, size: 48, color: Colors.white54),
-      );
-    }
-    return Image.network(
-      imageUrl,
+    return CatalogImage(
+      title: media.title,
+      url: media.imageUrl,
       width: width,
       height: height,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => Container(
-        width: width,
-        height: height,
-        color: const Color(0xFF25283A),
-        child: Icon(media.icon, size: 48, color: Colors.white54),
-      ),
     );
   }
 }

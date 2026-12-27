@@ -12,6 +12,8 @@ import '../services/saved_media_service.dart';
 import '../services/share_service.dart';
 import '../services/tmdb_service.dart';
 import '../widgets/comments_and_likes.dart';
+import '../widgets/catalog_image.dart';
+import '../widgets/infinity_logo.dart';
 import '../widgets/tmdb_category_section.dart';
 import 'device_link_screen.dart';
 import 'admin_screen.dart';
@@ -201,10 +203,7 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'INFINITY TV',
-          style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.8),
-        ),
+        title: const InfinityLogo(),
         actions: [
           IconButton(
             tooltip: 'Cihazı eşleştir',
@@ -280,8 +279,7 @@ class _HomeScreenState extends State<HomeScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(Icons.live_tv),
-                title: const Text('Infinity TV'),
+                title: const InfinityLogo(),
                 subtitle: const Text('Sürüm 1.0.0'),
                 onLongPress: () {
                   Navigator.of(sheetContext).pop();
@@ -526,14 +524,13 @@ class _AdminMediaTile extends StatelessWidget {
           decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest),
           child: Stack(
             children: [
-              if (media.poster.isNotEmpty)
-                Positioned.fill(
-                  child: Image.network(
-                    media.poster,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
+              Positioned.fill(
+                child: CatalogImage(
+                  title: media.title,
+                  url: media.poster,
+                  videoUrl: media.url,
                 ),
+              ),
               Positioned.fill(child: Container(color: Colors.black.withValues(alpha: 0.7))),
               Padding(
                 padding: const EdgeInsets.all(24),
@@ -561,14 +558,13 @@ class _AdminMediaTile extends StatelessWidget {
     }
     return Card(
       child: ListTile(
-        leading: media.poster.isEmpty
-            ? Icon(media.isSeries ? Icons.tv : Icons.movie)
-            : Image.network(
-                media.poster,
-                width: 48,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Icon(Icons.movie),
-              ),
+        leading: CatalogImage(
+          title: media.title,
+          url: media.poster,
+          videoUrl: media.url,
+          width: 48,
+          height: 68,
+        ),
         title: Text(media.title),
         subtitle: Text(
           '${media.category} · ${media.isSeries ? 'Dizi' : 'Film'}'
@@ -719,15 +715,13 @@ class _FeaturedHeroState extends State<_FeaturedHero> {
             decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest),
             child: Stack(
               children: [
-                if (media.imageUrl != null)
-                  Positioned.fill(
-                    child: Image.network(
-                      media.imageUrl!,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                    ),
+                Positioned.fill(
+                  child: CatalogImage(
+                    title: media.title,
+                    url: media.imageUrl,
+                    alignment: Alignment.topCenter,
                   ),
+                ),
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -860,15 +854,12 @@ class _WatchLaterTabState extends State<_WatchLaterTab> {
           itemBuilder: (context, index) {
             final item = media[index];
             return ListTile(
-              leading: item.imageUrl == null
-                  ? Icon(item.icon)
-                  : Image.network(
-                      item.imageUrl!,
-                      width: 48,
-                      height: 68,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Icon(item.icon),
-                    ),
+              leading: CatalogImage(
+                title: item.title,
+                url: item.imageUrl,
+                width: 48,
+                height: 68,
+              ),
               title: Text(item.title),
               subtitle: Text(item.year?.toString() ?? item.category),
               onTap: () async {

@@ -90,7 +90,14 @@ class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
   }
 
   Future<void> _openStream() async {
-    await _player.open(Media(widget.streamUrl));
+    try {
+      await _player.open(Media(widget.streamUrl));
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorMessage =
+            'Bu demo yayın şu anda açılamıyor. İnternet bağlantınızı kontrol edin.');
+      }
+    }
   }
 
   @override
