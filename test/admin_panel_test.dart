@@ -66,14 +66,14 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Başlık'), 'Film');
     await tester.enterText(find.widgetWithText(TextFormField, 'Kategori'), 'Drama');
     await tester.enterText(find.widgetWithText(TextFormField, 'Yayın / YouTube URL'), 'https://example.com/video.mp4');
-    await tester.scrollUntilVisible(find.text('Kaydet'), 200);
+    await tester.ensureVisible(find.text('Kaydet'));
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
     expect((await AdminService.loadMedia()).single.title, 'Film');
     await tester.tap(find.text('Film'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, 'Başlık'), 'Edited');
-    await tester.scrollUntilVisible(find.text('Kaydet'), 200);
+    await tester.ensureVisible(find.text('Kaydet'));
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
     expect((await AdminService.loadMedia()).single.title, 'Edited');
