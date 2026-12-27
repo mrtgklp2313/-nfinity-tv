@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/demo_media.dart';
 import '../services/admin_service.dart';
 import '../services/app_update_service.dart';
+import '../services/remote_catalog_service.dart';
 import '../services/saved_media_service.dart';
 import '../services/share_service.dart';
 import '../services/tmdb_service.dart';
@@ -21,6 +24,68 @@ import 'player_screen.dart';
 import 'prime_screen.dart';
 import 'tmdb_detail_screen.dart';
 
+String _homeMediaKey(DemoMedia media) =>
+    media.id?.isNotEmpty == true
+        ? media.id!
+        : media.url.isNotEmpty
+            ? media.url
+            : '${media.type}:${media.title.toLowerCase()}';
+
+Map<String, Object?> _homeMediaJson(DemoMedia media) => {
+      if (media.id != null) 'id': media.id,
+      'title': media.title,
+      'subtitle': media.subtitle,
+      'url': media.url,
+      'category': media.category,
+      'icon': media.isSeries ? 'series' : 'movie',
+      if (media.description != null) 'description': media.description,
+      if (media.poster != null) 'poster': media.poster,
+      'type': media.type,
+      if (media.year != null) 'year': media.year,
+      'is_prime': media.isPrime,
+      'is_trailer': media.isTrailer,
+      if (media.seasons.isNotEmpty)
+        'seasons': [
+          for (final season in media.seasons)
+            {
+              'number': season.number,
+              if (season.title != null) 'title': season.title,
+              'episodes': [
+                for (final episode in season.episodes)
+                  {
+                    'number': episode.number,
+                    'title': episode.title,
+                    'stream_url': episode.streamUrl,
+                    if (episode.thumbnail != null)
+                      'thumbnail': episode.thumbnail,
+                    if (episode.durationMinutes != null)
+                      'duration_minutes': episode.durationMinutes,
+                  },
+              ],
+            },
+        ],
+    };
+
+DemoMedia _adminDemoMedia(AdminMedia media) =>
+    DemoMedia.fromJson(media.toCatalogJson());
+
+bool _matchesHomeGenre(
+  int category,
+  String title,
+  String mediaCategory,
+  String? description,
+) {
+  final searchable =
+      '$title $mediaCategory ${description ?? ''}'.toLowerCase();
+  final terms = switch (category) {
+    3 => const ['aksiyon', 'action'],
+    4 => const ['animasyon', 'çizgi film', 'animation'],
+    5 => const ['bilim kurgu', 'science fiction', 'sci-fi'],
+    _ => const <String>[],
+  };
+  return terms.any(searchable.contains);
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -30,12 +95,16 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
+  static const _recentlyPlayedKey = 'home_recently_played_v1';
+  static const _homeWatchlistKey = 'home_saved_catalog_media_v1';
   late final TabController _tabs;
   bool _isPrime = false;
   BannerAd? _bannerAd;
   bool _bannerLoading = false;
   int _savedRevision = 0;
   List<AdminMedia> _adminMedia = [];
+  List<DemoMedia> _recentlyPlayed = [];
+  List<DemoMedia> _homeWatchlist = [];
   String _announcement = '';
 
   @override
@@ -45,7 +114,71 @@ class _HomeScreenState extends State<HomeScreen>
     _tabs.addListener(_onTabChanged);
     _loadPrime();
     _loadAdmin();
+    _loadRecentlyPlayed();
     _checkForUpdate();
+  }
+
+  Future<void> _loadRecentlyPlayed() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final recent = _readHomeMedia(preferences.getStringList(_recentlyPlayedKey));
+      final saved = _readHomeMedia(preferences.getStringList(_homeWatchlistKey));
+      if (mounted) {
+        setState(() {
+          _recentlyPlayed = recent;
+          _homeWatchlist = saved;
+        });
+      }
+    } on Exception catch (error) {
+      debugPrint('Could not load recently played media: $error');
+    }
+  }
+
+  List<DemoMedia> _readHomeMedia(List<String>? encoded) {
+    final media = <DemoMedia>[];
+    for (final entry in encoded ?? const <String>[]) {
+      try {
+        media.add(DemoMedia.fromJson(jsonDecode(entry)));
+      } on Object {
+        // Ignore stale or malformed local entries.
+      }
+    }
+    return media;
+  }
+
+  Future<void> _recordRecentlyPlayed(DemoMedia media) async {
+    final recent = [
+      media,
+      ..._recentlyPlayed.where((item) => _homeMediaKey(item) != _homeMediaKey(media)),
+    ].take(10).toList(growable: false);
+    if (mounted) setState(() => _recentlyPlayed = recent);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setStringList(
+        _recentlyPlayedKey,
+        recent.map((item) => jsonEncode(_homeMediaJson(item))).toList(),
+      );
+    } on Exception catch (error) {
+      debugPrint('Could not save recently played media: $error');
+    }
+  }
+
+  Future<void> _setHomeSaved(DemoMedia media, bool saved) async {
+    final key = _homeMediaKey(media);
+    final updated = _homeWatchlist
+        .where((item) => _homeMediaKey(item) != key)
+        .toList();
+    if (saved) updated.insert(0, media);
+    if (mounted) setState(() => _homeWatchlist = updated);
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setStringList(
+        _homeWatchlistKey,
+        updated.map((item) => jsonEncode(_homeMediaJson(item))).toList(),
+      );
+    } on Exception catch (error) {
+      debugPrint('Could not update home watchlist: $error');
+    }
   }
 
   Future<void> _loadAdmin() async {
@@ -248,10 +381,20 @@ class _HomeScreenState extends State<HomeScreen>
                   isPrime: _isPrime,
                   savedRevision: _savedRevision,
                   adminMedia: _adminMedia,
+                  recentlyPlayed: _recentlyPlayed,
+                  homeWatchlist: _homeWatchlist,
+                  onPlayMedia: _recordRecentlyPlayed,
+                  onSetHomeSaved: _setHomeSaved,
                   announcement: _announcement,
                 ),
                 _ComingSoonTab(isPrime: _isPrime),
-                _WatchLaterTab(key: ValueKey(_savedRevision), isPrime: _isPrime),
+                _WatchLaterTab(
+                  key: ValueKey(_savedRevision),
+                  isPrime: _isPrime,
+                  homeWatchlist: _homeWatchlist,
+                  onRemoveHomeMedia: (media) =>
+                      _setHomeSaved(media, false),
+                ),
               ],
             ),
           ),
@@ -373,11 +516,19 @@ class _DiscoverTab extends StatefulWidget {
     required this.isPrime,
     required this.savedRevision,
     required this.adminMedia,
+    required this.recentlyPlayed,
+    required this.homeWatchlist,
+    required this.onPlayMedia,
+    required this.onSetHomeSaved,
     required this.announcement,
   });
   final bool isPrime;
   final int savedRevision;
   final List<AdminMedia> adminMedia;
+  final List<DemoMedia> recentlyPlayed;
+  final List<DemoMedia> homeWatchlist;
+  final Future<void> Function(DemoMedia media) onPlayMedia;
+  final Future<void> Function(DemoMedia media, bool saved) onSetHomeSaved;
   final String announcement;
 
   @override
@@ -387,12 +538,45 @@ class _DiscoverTab extends StatefulWidget {
 class _DiscoverTabState extends State<_DiscoverTab> {
   int _refreshToken = 0;
   int _selectedCategory = 0;
+  final _searchController = TextEditingController();
+  final _searchService = TmdbService();
+  Future<DemoMedia?>? _searchResult;
+  String _searchQuery = '';
+  List<DemoMedia> _remoteMedia = [];
+  bool _remoteLoading = true;
+  Object? _remoteError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRemoteCatalog();
+  }
+
+  Future<void> _loadRemoteCatalog() async {
+    try {
+      final media = await RemoteCatalogService.loadCatalog();
+      if (!mounted) return;
+      setState(() {
+        _remoteMedia = media;
+        _remoteLoading = false;
+        _remoteError = null;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _remoteLoading = false;
+        _remoteError = error;
+      });
+    }
+  }
 
   static const _filters = [
     'Tümü',
-    'Türk Dizileri',
-    'Yerli Filmler',
-    'Yabancı Filmler',
+    'Filmler',
+    'Diziler',
+    'Aksiyon',
+    'Animasyon',
+    'Bilim Kurgu',
     'Yakında',
   ];
   static const _localMovies = TmdbCategory(
@@ -407,12 +591,41 @@ class _DiscoverTabState extends State<_DiscoverTab> {
     path: '/discover/movie',
     parameters: {'with_original_language': 'en', 'sort_by': 'popularity.desc'},
   );
+  static const _actionMovies = TmdbCategory(
+    id: 'action_movies',
+    title: 'Aksiyon',
+    path: '/discover/movie',
+    parameters: {'with_genres': '28', 'sort_by': 'popularity.desc'},
+  );
+  static const _animationMovies = TmdbCategory(
+    id: 'animation_movies',
+    title: 'Animasyon',
+    path: '/discover/movie',
+    parameters: {'with_genres': '16', 'sort_by': 'popularity.desc'},
+  );
+  static const _scienceFictionMovies = TmdbCategory(
+    id: 'science_fiction_movies',
+    title: 'Bilim Kurgu',
+    path: '/discover/movie',
+    parameters: {'with_genres': '878', 'sort_by': 'popularity.desc'},
+  );
 
   List<TmdbCategory> get _categories => switch (_selectedCategory) {
-        1 => [TmdbCategory.homeCategories[3]],
-        2 => [_localMovies],
-        3 => [_foreignMovies],
-        4 => [TmdbCategory.homeCategories[1]],
+        1 => [
+            TmdbCategory.homeCategories[0],
+            _localMovies,
+            _foreignMovies,
+            TmdbCategory.homeCategories[6],
+            TmdbCategory.homeCategories[7],
+          ],
+        2 => [
+            TmdbCategory.homeCategories[2],
+            TmdbCategory.homeCategories[3],
+          ],
+        3 => [_actionMovies],
+        4 => [_animationMovies],
+        5 => [_scienceFictionMovies],
+        6 => [TmdbCategory.homeCategories[1]],
         _ => TmdbCategory.homeCategories,
       };
 
@@ -423,8 +636,73 @@ class _DiscoverTabState extends State<_DiscoverTab> {
   }
 
   @override
+  void dispose() {
+    _searchController.dispose();
+    _searchService.close();
+    super.dispose();
+  }
+
+  void _search() {
+    final query = _searchController.text.trim();
+    setState(() {
+      _searchQuery = query;
+      _searchResult = query.length < 2
+          ? null
+          : _searchService.searchMovie(query);
+    });
+  }
+
+  bool _isHomeSaved(DemoMedia media) =>
+      widget.homeWatchlist.any((item) => _homeMediaKey(item) == _homeMediaKey(media));
+
+  @override
   Widget build(BuildContext context) {
     final featured = widget.adminMedia.where((item) => item.featured).toList();
+    final adminMedia = widget.adminMedia.where((item) {
+      final matchesCategory = _selectedCategory == 0 ||
+          switch (_selectedCategory) {
+            1 => !item.isSeries,
+            2 => item.isSeries,
+            3 => _matchesHomeGenre(
+                _selectedCategory, item.title, item.category, item.description,
+              ),
+            4 => _matchesHomeGenre(
+                _selectedCategory, item.title, item.category, item.description,
+              ),
+            5 => _matchesHomeGenre(
+                _selectedCategory, item.title, item.category, item.description,
+              ),
+            6 => item.category.toLowerCase().contains('yakında'),
+            _ => true,
+          };
+      final matchesQuery = _searchQuery.isEmpty ||
+          item.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          item.category.toLowerCase().contains(_searchQuery.toLowerCase());
+      return matchesCategory && matchesQuery;
+    }).toList();
+    final remoteMedia = _remoteMedia.where((item) {
+      final matchesCategory = switch (_selectedCategory) {
+        1 => !item.isSeries,
+        2 => item.isSeries,
+        3 => _matchesHomeGenre(
+            _selectedCategory, item.title, item.category, item.description,
+          ),
+        4 => _matchesHomeGenre(
+            _selectedCategory, item.title, item.category, item.description,
+          ),
+        5 => _matchesHomeGenre(
+            _selectedCategory, item.title, item.category, item.description,
+          ),
+        6 => item.category.toLowerCase().contains('yakında'),
+        _ => true,
+      };
+      final query = _searchQuery.toLowerCase();
+      final matchesQuery = query.isEmpty ||
+          item.title.toLowerCase().contains(query) ||
+          item.category.toLowerCase().contains(query) ||
+          (item.description?.toLowerCase().contains(query) ?? false);
+      return matchesCategory && matchesQuery;
+    }).toList();
     return RefreshIndicator(
       onRefresh: _refreshCatalog,
       child: ListView(
@@ -441,13 +719,113 @@ class _DiscoverTabState extends State<_DiscoverTab> {
               const SizedBox(height: 16),
             ],
             if (featured.isNotEmpty)
-              _AdminMediaTile(media: featured.last, isPrime: widget.isPrime, featured: true)
+              _AdminMediaTile(
+                media: featured.last,
+                isPrime: widget.isPrime,
+                featured: true,
+                onPlayMedia: widget.onPlayMedia,
+                saved: _isHomeSaved(_adminDemoMedia(featured.last)),
+                onToggleSaved: (saved) =>
+                    widget.onSetHomeSaved(_adminDemoMedia(featured.last), saved),
+              )
+            else if (_remoteMedia.isNotEmpty)
+              _RemoteFeaturedHero(
+                media: _remoteMedia.first,
+                isPrime: widget.isPrime,
+                saved: _isHomeSaved(_remoteMedia.first),
+                onPlayMedia: widget.onPlayMedia,
+                onToggleSaved: (saved) =>
+                    widget.onSetHomeSaved(_remoteMedia.first, saved),
+              )
+            else if (_remoteLoading)
+              const SizedBox(
+                height: 260,
+                child: Center(
+                  child: CircularProgressIndicator(
+                    semanticsLabel: 'Öne çıkan yükleniyor',
+                  ),
+                ),
+              )
             else
               _FeaturedHero(
                 key: ValueKey('hero_$_refreshToken'),
                 isPrime: widget.isPrime,
                 savedRevision: widget.savedRevision,
               ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _searchController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _search(),
+              decoration: InputDecoration(
+                hintText: 'Film veya dizi ara',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: IconButton(
+                  tooltip: 'Ara',
+                  onPressed: _search,
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (_searchQuery.length == 1)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('Aramak için en az 2 karakter yazın.'),
+              ),
+            if (_searchResult != null)
+              FutureBuilder<DemoMedia?>(
+                future: _searchResult,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  final result = snapshot.data;
+                  if (snapshot.hasError || result == null) {
+                    if (remoteMedia.isNotEmpty || adminMedia.isNotEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return const ListTile(
+                      leading: Icon(Icons.search_off),
+                      title: Text('Eşleşen içerik bulunamadı.'),
+                    );
+                  }
+                  return Card(
+                    child: ListTile(
+                      leading: CatalogImage(
+                        title: result.title,
+                        url: result.imageUrl,
+                        width: 48,
+                        height: 68,
+                      ),
+                      title: Text(result.title),
+                      subtitle: Text(
+                        '${result.year ?? ''} · ${result.category}',
+                      ),
+                      trailing: const Icon(Icons.info_outline),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => TmdbDetailScreen(
+                            media: result,
+                            isPrime: widget.isPrime,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            if (widget.recentlyPlayed.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              _RecentlyPlayedRow(
+                media: widget.recentlyPlayed,
+                isPrime: widget.isPrime,
+                onPlay: widget.onPlayMedia,
+              ),
+            ],
             const SizedBox(height: 20),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -469,13 +847,43 @@ class _DiscoverTabState extends State<_DiscoverTab> {
               ),
             ),
             const SizedBox(height: 16),
-            if (_selectedCategory == 0)
-              for (final category in widget.adminMedia.map((item) => item.category).toSet()) ...[
-                Text(category, style: Theme.of(context).textTheme.titleLarge),
-                for (final item in widget.adminMedia.where((item) => item.category == category))
-                  _AdminMediaTile(media: item, isPrime: widget.isPrime),
-                const SizedBox(height: 16),
-              ],
+            for (final category in adminMedia.map((item) => item.category).toSet())
+              _AdminMediaRow(
+                category: category,
+                media: adminMedia
+                    .where((item) => item.category == category)
+                    .toList(),
+                isPrime: widget.isPrime,
+                onPlay: widget.onPlayMedia,
+                homeWatchlist: widget.homeWatchlist,
+                onSetHomeSaved: widget.onSetHomeSaved,
+              ),
+            for (final category in remoteMedia.map((item) => item.category).toSet())
+              _RemoteMediaRow(
+                category: category,
+                media: remoteMedia
+                    .where((item) => item.category == category)
+                    .toList(),
+                isPrime: widget.isPrime,
+                onPlay: widget.onPlayMedia,
+                homeWatchlist: widget.homeWatchlist,
+                onSetHomeSaved: widget.onSetHomeSaved,
+              ),
+            if (_remoteError != null && _remoteMedia.isEmpty)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.cloud_off_outlined),
+                  title: const Text('Uzak katalog yüklenemedi.'),
+                  trailing: IconButton(
+                    tooltip: 'Yeniden dene',
+                    onPressed: () {
+                      setState(() => _remoteLoading = true);
+                      _loadRemoteCatalog();
+                    },
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ),
+              ),
             Text(
               'This product uses the TMDB API but is not endorsed or certified by TMDB.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -490,10 +898,6 @@ class _DiscoverTabState extends State<_DiscoverTab> {
                 isPrime: widget.isPrime,
               ),
             if (_selectedCategory == 0) ...[
-              PublicDomainSection(
-                key: ValueKey('public_domain_$_refreshToken'),
-                isPrime: widget.isPrime,
-              ),
               const SizedBox(height: 16),
               const CommentsAndLikes(),
             ],
@@ -503,15 +907,230 @@ class _DiscoverTabState extends State<_DiscoverTab> {
   }
 }
 
+class _RemoteFeaturedHero extends StatelessWidget {
+  const _RemoteFeaturedHero({
+    required this.media,
+    required this.isPrime,
+    required this.saved,
+    required this.onPlayMedia,
+    required this.onToggleSaved,
+  });
+
+  final DemoMedia media;
+  final bool isPrime;
+  final bool saved;
+  final Future<void> Function(DemoMedia media) onPlayMedia;
+  final ValueChanged<bool> onToggleSaved;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 280),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CatalogImage(
+                title: media.title,
+                url: media.imageUrl,
+                alignment: Alignment.topCenter,
+              ),
+            ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Colors.black.withValues(alpha: 0.94),
+                      Colors.black.withValues(alpha: 0.5),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'ÖNE ÇIKAN · ${media.isSeries ? 'DİZİ' : 'FİLM'}',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    media.title,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  if (media.description?.isNotEmpty == true) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      media.description!,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => _openCatalogMedia(
+                          context,
+                          media,
+                          isPrime: isPrime,
+                          onPlay: onPlayMedia,
+                        ),
+                        icon: const Icon(Icons.play_arrow),
+                        label: Text(media.isSeries ? 'Bölümleri Gör' : 'İzle'),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: () => onToggleSaved(!saved),
+                        icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border),
+                        label: Text(saved ? 'Listemden çıkar' : 'Sonra İzle'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RemoteMediaRow extends StatelessWidget {
+  const _RemoteMediaRow({
+    required this.category,
+    required this.media,
+    required this.isPrime,
+    required this.onPlay,
+    required this.homeWatchlist,
+    required this.onSetHomeSaved,
+  });
+
+  final String category;
+  final List<DemoMedia> media;
+  final bool isPrime;
+  final Future<void> Function(DemoMedia media) onPlay;
+  final List<DemoMedia> homeWatchlist;
+  final Future<void> Function(DemoMedia media, bool saved) onSetHomeSaved;
+
+  @override
+  Widget build(BuildContext context) {
+    if (media.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(category, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 224,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: media.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final item = media[index];
+              final saved = homeWatchlist.any(
+                (savedItem) =>
+                    _homeMediaKey(savedItem) == _homeMediaKey(item),
+              );
+              return SizedBox(
+                width: 144,
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            InkWell(
+                              onTap: () => _openCatalogMedia(
+                                context,
+                                item,
+                                isPrime: isPrime,
+                                onPlay: onPlay,
+                              ),
+                              child: CatalogImage(
+                                title: item.title,
+                                url: item.imageUrl,
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.topRight,
+                              child: IconButton(
+                                tooltip: saved ? 'Listemden çıkar' : 'Sonra İzle',
+                                onPressed: () =>
+                                    onSetHomeSaved(item, !saved),
+                                icon: Icon(
+                                  saved
+                                      ? Icons.bookmark
+                                      : Icons.bookmark_border,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => _openCatalogMedia(
+                          context,
+                          item,
+                          isPrime: isPrime,
+                          onPlay: onPlay,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
 class _AdminMediaTile extends StatelessWidget {
   const _AdminMediaTile({
     required this.media,
     required this.isPrime,
+    required this.onPlayMedia,
+    required this.saved,
+    required this.onToggleSaved,
     this.featured = false,
   });
 
   final AdminMedia media;
   final bool isPrime;
+  final Future<void> Function(DemoMedia media) onPlayMedia;
+  final bool saved;
+  final ValueChanged<bool> onToggleSaved;
   final bool featured;
 
   @override
@@ -538,6 +1157,14 @@ class _AdminMediaTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('ÖNE ÇIKAN'),
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: IconButton(
+                        tooltip: saved ? 'Listemden çıkar' : 'Sonra İzle',
+                        onPressed: () => onToggleSaved(!saved),
+                        icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border),
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     Text(media.title, style: Theme.of(context).textTheme.headlineMedium),
                     const SizedBox(height: 8),
@@ -546,7 +1173,7 @@ class _AdminMediaTile extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: () => _play(context),
                       icon: const Icon(Icons.play_arrow),
-                      label: const Text('İzle'),
+                      label: Text(media.isSeries ? 'Bölümleri Gör' : 'İzle'),
                     ),
                   ],
                 ),
@@ -571,21 +1198,243 @@ class _AdminMediaTile extends StatelessWidget {
           '${media.description.isEmpty ? '' : '\n${media.description}'}',
         ),
         isThreeLine: media.description.isNotEmpty,
-        trailing: const Icon(Icons.play_circle_outline),
+        trailing: IconButton(
+          tooltip: saved ? 'Listemden çıkar' : 'Sonra İzle',
+          onPressed: () => onToggleSaved(!saved),
+          icon: Icon(saved ? Icons.bookmark : Icons.bookmark_border),
+        ),
         onTap: () => _play(context),
       ),
     );
   }
 
   void _play(BuildContext context) {
+    _openCatalogMedia(
+      context,
+      _adminDemoMedia(media),
+      isPrime: isPrime,
+      onPlay: onPlayMedia,
+    );
+  }
+}
+
+void _openCatalogMedia(
+  BuildContext context,
+  DemoMedia media, {
+  required bool isPrime,
+  required Future<void> Function(DemoMedia media) onPlay,
+}) {
+  if (media.isSeries || media.url.isEmpty || media.isTrailer) {
     Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => PlayerScreen(
-              title: media.title,
-              streamUrl: media.url,
-              isPrime: isPrime,
-            ),
+      MaterialPageRoute<void>(
+        builder: (_) => TmdbDetailScreen(media: media, isPrime: isPrime),
+      ),
+    );
+    return;
+  }
+  onPlay(media);
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => PlayerScreen(
+        title: media.title,
+        streamUrl: media.url,
+        isPrime: isPrime,
+      ),
+    ),
+  );
+}
+
+class _AdminMediaRow extends StatelessWidget {
+  const _AdminMediaRow({
+    required this.category,
+    required this.media,
+    required this.isPrime,
+    required this.onPlay,
+    required this.homeWatchlist,
+    required this.onSetHomeSaved,
+  });
+
+  final String category;
+  final List<AdminMedia> media;
+  final bool isPrime;
+  final Future<void> Function(DemoMedia media) onPlay;
+  final List<DemoMedia> homeWatchlist;
+  final Future<void> Function(DemoMedia media, bool saved) onSetHomeSaved;
+
+  @override
+  Widget build(BuildContext context) {
+    if (media.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(category, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 224,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: media.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final item = media[index];
+              final demoMedia = _adminDemoMedia(item);
+              final saved = homeWatchlist.any(
+                (savedItem) =>
+                    _homeMediaKey(savedItem) == _homeMediaKey(demoMedia),
+              );
+              return SizedBox(
+                width: 144,
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              InkWell(
+                                onTap: () => _openCatalogMedia(
+                                  context,
+                                  demoMedia,
+                                  isPrime: isPrime,
+                                  onPlay: onPlay,
+                                ),
+                                child: CatalogImage(
+                                  title: item.title,
+                                  url: item.poster,
+                                  videoUrl: item.url,
+                                ),
+                              ),
+                              Align(
+                                alignment: Alignment.topRight,
+                                child: IconButton(
+                                  tooltip: saved
+                                      ? 'Listemden çıkar'
+                                      : 'Sonra İzle',
+                                  onPressed: () =>
+                                      onSetHomeSaved(demoMedia, !saved),
+                                  icon: Icon(
+                                    saved
+                                        ? Icons.bookmark
+                                        : Icons.bookmark_border,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () => _openCatalogMedia(
+                            context,
+                            demoMedia,
+                            isPrime: isPrime,
+                            onPlay: onPlay,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Text(
+                              item.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+}
+
+class _RecentlyPlayedRow extends StatelessWidget {
+  const _RecentlyPlayedRow({
+    required this.media,
+    required this.isPrime,
+    required this.onPlay,
+  });
+
+  final List<DemoMedia> media;
+  final bool isPrime;
+  final Future<void> Function(DemoMedia media) onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Devam Et',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 206,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: media.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
+              final item = media[index];
+              return SizedBox(
+                width: 144,
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _openCatalogMedia(
+                      context,
+                      item,
+                      isPrime: isPrime,
+                      onPlay: onPlay,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              CatalogImage(
+                                title: item.title,
+                                url: item.poster,
+                                videoUrl: item.url,
+                              ),
+                              const Align(
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  Icons.play_circle_fill,
+                                  size: 44,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -813,8 +1662,15 @@ class _ComingSoonTab extends StatelessWidget {
 }
 
 class _WatchLaterTab extends StatefulWidget {
-  const _WatchLaterTab({required this.isPrime, super.key});
+  const _WatchLaterTab({
+    required this.isPrime,
+    required this.homeWatchlist,
+    required this.onRemoveHomeMedia,
+    super.key,
+  });
   final bool isPrime;
+  final List<DemoMedia> homeWatchlist;
+  final Future<void> Function(DemoMedia media) onRemoveHomeMedia;
 
   @override
   State<_WatchLaterTab> createState() => _WatchLaterTabState();
@@ -840,7 +1696,7 @@ class _WatchLaterTabState extends State<_WatchLaterTab> {
           }
           return const Center(child: CircularProgressIndicator());
         }
-        final media = snapshot.data!;
+        final media = [...widget.homeWatchlist, ...snapshot.data!];
         if (media.isEmpty) {
           return const Center(
             child: Padding(
@@ -853,6 +1709,10 @@ class _WatchLaterTabState extends State<_WatchLaterTab> {
           itemCount: media.length,
           itemBuilder: (context, index) {
             final item = media[index];
+            final isHomeSaved = widget.homeWatchlist.any(
+              (savedItem) =>
+                  _homeMediaKey(savedItem) == _homeMediaKey(item),
+            );
             return ListTile(
               leading: CatalogImage(
                 title: item.title,
@@ -862,6 +1722,13 @@ class _WatchLaterTabState extends State<_WatchLaterTab> {
               ),
               title: Text(item.title),
               subtitle: Text(item.year?.toString() ?? item.category),
+              trailing: isHomeSaved
+                  ? IconButton(
+                      tooltip: 'Listemden çıkar',
+                      onPressed: () => widget.onRemoveHomeMedia(item),
+                      icon: const Icon(Icons.bookmark),
+                    )
+                  : null,
               onTap: () async {
                 await Navigator.of(context).push(
                   MaterialPageRoute<void>(

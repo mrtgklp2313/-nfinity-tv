@@ -60,7 +60,13 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Future<void> _load() async {
     try {
-      final media = await AdminService.loadMedia();
+      var media = await AdminService.loadMedia();
+      if (media.any((item) => item.id == null || item.id!.isEmpty)) {
+        media = media.map((item) => item.id == null || item.id!.isEmpty
+            ? item.copyWith(id: AdminService.newMediaId())
+            : item).toList();
+        await AdminService.saveMedia(media);
+      }
       final announcement = await AdminService.loadAnnouncement();
       if (!mounted) return;
       setState(() {
@@ -206,6 +212,13 @@ class _AdminScreenState extends State<AdminScreen> {
                       icon: const Icon(Icons.add),
                       label: const Text('İçerik ekle'),
                     ),
+                    TextButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => _CatalogExport(media: media)),
+                      ),
+                      icon: const Icon(Icons.copy),
+                      label: const Text('Katalog JSON kopyala'),
+                    ),
                     for (var index = 0; index < media.length; index++)
                       ListTile(
                         title: Text(media[index].title),
@@ -255,6 +268,8 @@ class _MediaEditorState extends State<_MediaEditor> {
   late final _description = TextEditingController(text: widget.media?.description);
   late bool _isSeries = widget.media?.isSeries ?? false;
   late bool _featured = widget.media?.featured ?? false;
+  late final _seasons = (widget.media?.seasons ?? [])
+      .map(_SeasonFields.new).toList();
 
   String? _required(String? value) =>
       value == null || value.trim().isEmpty ? 'Bu alan gerekli' : null;
@@ -268,6 +283,13 @@ class _MediaEditorState extends State<_MediaEditor> {
         : 'Geçerli bir HTTPS adresi girin';
   }
 
+  String? _number(String? value, {bool optional = false}) {
+    final text = value?.trim() ?? '';
+    if (optional && text.isEmpty) return null;
+    final number = int.tryParse(text);
+    return number != null && number > 0 ? null : 'Pozitif bir sayı girin';
+  }
+
   @override
   void dispose() {
     _title.dispose();
@@ -275,6 +297,9 @@ class _MediaEditorState extends State<_MediaEditor> {
     _poster.dispose();
     _url.dispose();
     _description.dispose();
+    for (final season in _seasons) {
+      season.dispose();
+    }
     super.dispose();
   }
 
@@ -284,8 +309,9 @@ class _MediaEditorState extends State<_MediaEditor> {
       appBar: AppBar(title: const Text('İçeriği düzenle')),
       body: Form(
         key: _form,
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
+          child: Column(
           children: [
             TextFormField(controller: _title, decoration: const InputDecoration(labelText: 'Başlık'), validator: _required),
             TextFormField(controller: _category, decoration: const InputDecoration(labelText: 'Kategori'), validator: _required),
@@ -293,11 +319,81 @@ class _MediaEditorState extends State<_MediaEditor> {
             TextFormField(controller: _url, decoration: const InputDecoration(labelText: 'Yayın / YouTube URL'), validator: _https),
             TextFormField(controller: _description, decoration: const InputDecoration(labelText: 'Açıklama'), maxLines: 3),
             SwitchListTile(title: const Text('Dizi'), value: _isSeries, onChanged: (value) => setState(() => _isSeries = value)),
+            if (_isSeries) ...[
+              const Text('Sezonlar ve bölümler'),
+              for (final season in _seasons) ...[
+                const Divider(),
+                TextFormField(
+                  controller: season.number,
+                  decoration: const InputDecoration(labelText: 'Sezon numarası'),
+                  keyboardType: TextInputType.number,
+                  validator: (value) {
+                    final error = _number(value);
+                    if (error != null) return error;
+                    final number = int.parse(value!.trim());
+                    return _seasons.where((s) => int.tryParse(s.number.text.trim()) == number).length > 1
+                        ? 'Sezon numarası tekrar ediyor' : null;
+                  },
+                ),
+                TextFormField(controller: season.title, decoration: const InputDecoration(labelText: 'Sezon adı (isteğe bağlı)')),
+                for (final episode in season.episodes) ...[
+                  TextFormField(
+                    controller: episode.number,
+                    decoration: const InputDecoration(labelText: 'Bölüm numarası'),
+                    keyboardType: TextInputType.number,
+                    validator: (value) {
+                      final error = _number(value);
+                      if (error != null) return error;
+                      final number = int.parse(value!.trim());
+                      return season.episodes.where((e) => int.tryParse(e.number.text.trim()) == number).length > 1
+                          ? 'Bölüm numarası tekrar ediyor' : null;
+                    },
+                  ),
+                  TextFormField(controller: episode.title, decoration: const InputDecoration(labelText: 'Bölüm adı'), validator: _required),
+                  TextFormField(controller: episode.url, decoration: const InputDecoration(labelText: 'Bölüm yayın URL'), validator: _https),
+                  TextFormField(controller: episode.thumbnail, decoration: const InputDecoration(labelText: 'Bölüm görsel URL (isteğe bağlı)'), validator: (value) => _https(value, optional: true)),
+                  TextFormField(controller: episode.duration, decoration: const InputDecoration(labelText: 'Süre dakika (isteğe bağlı)'), keyboardType: TextInputType.number, validator: (value) => _number(value, optional: true)),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      season.episodes.remove(episode);
+                      episode.dispose();
+                    }),
+                    child: const Text('Bölümü sil'),
+                  ),
+                ],
+                TextButton(
+                  onPressed: () => setState(() => season.episodes.add(_EpisodeFields())),
+                  child: const Text('Bölüm ekle'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _seasons.remove(season);
+                    season.dispose();
+                  }),
+                  child: const Text('Sezonu sil'),
+                ),
+              ],
+              TextButton(
+                onPressed: () => setState(() => _seasons.add(_SeasonFields.empty())),
+                child: const Text('Sezon ekle'),
+              ),
+            ],
             SwitchListTile(title: const Text('Öne çıkan'), value: _featured, onChanged: (value) => setState(() => _featured = value)),
             FilledButton(
               onPressed: () {
                 if (!_form.currentState!.validate()) return;
+                final legacySeries = widget.media?.isSeries == true &&
+                    widget.media!.seasons.isEmpty;
+                if (_isSeries &&
+                    ((_seasons.isEmpty && !legacySeries) ||
+                        _seasons.any((s) => s.episodes.isEmpty))) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Dizi için en az bir sezon ve her sezonda bir bölüm ekleyin.'),
+                  ));
+                  return;
+                }
                 Navigator.pop(context, AdminMedia(
+                  id: widget.media?.id ?? AdminService.newMediaId(),
                   title: _title.text.trim(),
                   category: _category.text.trim(),
                   poster: _poster.text.trim(),
@@ -305,13 +401,155 @@ class _MediaEditorState extends State<_MediaEditor> {
                   description: _description.text.trim(),
                   isSeries: _isSeries,
                   featured: _featured,
+                  seasons: _isSeries ? _seasons.map((s) => s.toSeason()).toList() : const [],
                 ));
               },
               child: const Text('Kaydet'),
             ),
           ],
+          ),
         ),
       ),
     );
   }
 }
+
+class _EpisodeFields {
+    _EpisodeFields([AdminEpisode? episode])
+        : number = TextEditingController(text: episode?.number.toString() ?? ''),
+          title = TextEditingController(text: episode?.title ?? ''),
+          url = TextEditingController(text: episode?.streamUrl ?? ''),
+          thumbnail = TextEditingController(text: episode?.thumbnail ?? ''),
+          duration = TextEditingController(text: episode?.durationMinutes?.toString() ?? '');
+
+    final TextEditingController number, title, url, thumbnail, duration;
+
+    AdminEpisode toEpisode() => AdminEpisode(
+          number: int.parse(number.text.trim()),
+          title: title.text.trim(),
+          streamUrl: url.text.trim(),
+          thumbnail: thumbnail.text.trim(),
+          durationMinutes: int.tryParse(duration.text.trim()),
+        );
+
+    void dispose() {
+      number.dispose();
+      title.dispose();
+      url.dispose();
+      thumbnail.dispose();
+      duration.dispose();
+    }
+}
+
+  class _SeasonFields {
+    _SeasonFields(AdminSeason season)
+        : number = TextEditingController(text: season.number.toString()),
+          title = TextEditingController(text: season.title),
+          episodes = season.episodes.map(_EpisodeFields.new).toList();
+
+    _SeasonFields.empty()
+        : number = TextEditingController(),
+          title = TextEditingController(),
+          episodes = [];
+
+    final TextEditingController number, title;
+    final List<_EpisodeFields> episodes;
+
+    AdminSeason toSeason() => AdminSeason(
+          number: int.parse(number.text.trim()),
+          title: title.text.trim(),
+          episodes: episodes.map((e) => e.toEpisode()).toList(),
+        );
+
+    void dispose() {
+      number.dispose();
+      title.dispose();
+      for (final episode in episodes) {
+        episode.dispose();
+      }
+    }
+}
+
+  class _CatalogExport extends StatefulWidget {
+    const _CatalogExport({required this.media});
+    final List<AdminMedia> media;
+
+    @override
+    State<_CatalogExport> createState() => _CatalogExportState();
+  }
+
+  class _CatalogExportState extends State<_CatalogExport> {
+    final _source = TextEditingController();
+    bool _loading = true;
+    bool _bundled = false;
+    bool _failed = false;
+
+    @override
+    void initState() {
+      super.initState();
+      _load();
+    }
+
+    Future<void> _load() async {
+      try {
+        final result = await AdminService.loadCatalogSource();
+        if (!mounted) return;
+        setState(() {
+          _source.text = result.json;
+          _bundled = result.bundled;
+          _loading = false;
+        });
+      } catch (_) {
+        if (mounted) setState(() { _loading = false; _failed = true; });
+      }
+    }
+
+    @override
+    void dispose() {
+      _source.dispose();
+      super.dispose();
+    }
+
+    @override
+    Widget build(BuildContext context) => Scaffold(
+          appBar: AppBar(title: const Text('Katalog JSON')),
+          body: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Text(_failed
+                        ? 'Katalog yüklenemedi. Güncel katalog JSON içeriğini aşağıya yapıştırın.'
+                        : _bundled
+                            ? 'Uzak katalog yüklenemedi; cihazdaki eski kopya kullanılıyor. Veri kaybını önlemek için güncel katalog JSON içeriğini yapıştırın.'
+                            : 'Güncel katalog yüklendi. Gerekirse kaynak JSON içeriğini değiştirin.'),
+                    const Text('Kopyalanan JSON otomatik yayınlanmaz. Silinen yerel içerikler kaynak katalogdan otomatik silinmez.'),
+                    TextField(
+                      controller: _source,
+                      minLines: 8,
+                      maxLines: 18,
+                      decoration: const InputDecoration(labelText: 'Kaynak katalog JSON'),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () async {
+                        try {
+                          final json = AdminService.exportCatalog(_source.text, widget.media);
+                          await Clipboard.setData(ClipboardData(text: json));
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Katalog JSON kopyalandı.')),
+                          );
+                        } catch (_) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Katalog JSON geçersiz veya kopyalanamadı.')),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.copy),
+                      label: const Text('JSON kopyala'),
+                    ),
+                  ],
+                ),
+        );
+  }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/demo_media.dart';
 
@@ -11,11 +12,14 @@ class RemoteCatalogService {
     'https://raw.githubusercontent.com/mrtgklp2313/-nfinity-tv/ana/remote/catalog.json',
   );
   static const _localCatalogAsset = 'remote/catalog.json';
+  static const _cacheKey = 'remote_catalog_cache';
   static const _requestTimeout = Duration(seconds: 10);
 
   static Future<List<DemoMedia>> loadCatalog({
     http.Client? client,
     Future<String> Function()? loadLocalCatalog,
+    Future<String?> Function()? loadCachedCatalog,
+    Future<void> Function(String)? saveCachedCatalog,
   }) async {
     try {
       final request = client?.get(
@@ -32,8 +36,22 @@ class RemoteCatalogService {
           'Katalog sunucusu HTTP ${response.statusCode} yanıtı verdi.',
         );
       }
-      return _parseCatalog(response.body);
+      final items = _parseCatalog(response.body);
+      try {
+        await (saveCachedCatalog ?? _saveCache)(response.body);
+      } on Exception {
+        // A storage failure must not prevent use of a valid network response.
+      }
+      return items;
     } on Exception catch (remoteError) {
+      try {
+        final cached = await (loadCachedCatalog ?? _loadCache)();
+        if (cached != null) {
+          return _parseCatalog(cached);
+        }
+      } on Exception {
+        // A missing or corrupt cache falls back to the bundled catalog.
+      }
       try {
         final localJson = await (loadLocalCatalog ??
             () => rootBundle.loadString(_localCatalogAsset))();
@@ -44,6 +62,13 @@ class RemoteCatalogService {
         throw CatalogLoadException(remoteError, localError);
       }
     }
+  }
+
+  static Future<String?> _loadCache() async =>
+      (await SharedPreferences.getInstance()).getString(_cacheKey);
+
+  static Future<void> _saveCache(String source) async {
+    await (await SharedPreferences.getInstance()).setString(_cacheKey, source);
   }
 
   static List<DemoMedia> _parseCatalog(String source) {

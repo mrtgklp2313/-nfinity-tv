@@ -5,37 +5,94 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../models/demo_media.dart';
 import '../services/share_service.dart';
 import '../video/in_app_youtube_player.dart';
 import '../video/youtube_video_id.dart';
 
-class PlayerScreen extends StatelessWidget {
+class PlayerScreen extends StatefulWidget {
   const PlayerScreen({
     super.key,
     required this.title,
     required this.streamUrl,
     required this.isPrime,
+    this.seasons = const [],
+    this.initialSeasonIndex = 0,
+    this.initialEpisodeIndex = 0,
   });
 
   final String title;
   final String streamUrl;
   final bool isPrime;
+  final List<DemoSeason> seasons;
+  final int initialSeasonIndex;
+  final int initialEpisodeIndex;
+
+  @override
+  State<PlayerScreen> createState() => _PlayerScreenState();
+}
+
+class _PlayerScreenState extends State<PlayerScreen> {
+  late int _seasonIndex = widget.initialSeasonIndex;
+  late int _episodeIndex = widget.initialEpisodeIndex;
+
+  DemoEpisode? get _episode {
+    if (_seasonIndex < 0 || _seasonIndex >= widget.seasons.length) return null;
+    final episodes = widget.seasons[_seasonIndex].episodes;
+    if (_episodeIndex < 0 || _episodeIndex >= episodes.length) return null;
+    return episodes[_episodeIndex];
+  }
+
+  Widget? _episodeMenu() {
+    if (_episode == null) return null;
+    return PopupMenuButton<(int, int)>(
+      tooltip: 'Bölüm seç',
+      onSelected: (selection) => setState(() {
+        _seasonIndex = selection.$1;
+        _episodeIndex = selection.$2;
+      }),
+      itemBuilder: (_) => [
+        for (var season = 0; season < widget.seasons.length; season++)
+          for (var episode = 0;
+              episode < widget.seasons[season].episodes.length;
+              episode++)
+            PopupMenuItem(
+              value: (season, episode),
+              enabled: widget.seasons[season].episodes[episode].streamUrl.isNotEmpty,
+              child: Text(
+                '${widget.seasons[season].number}. Sezon · '
+                '${widget.seasons[season].episodes[episode].number}. '
+                '${widget.seasons[season].episodes[episode].title}',
+              ),
+            ),
+      ],
+      icon: const Icon(Icons.playlist_play),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final episode = _episode;
+    final streamUrl = episode?.streamUrl ?? widget.streamUrl;
+    final title = episode == null
+        ? widget.title
+        : '${widget.title} · ${episode.number}. ${episode.title}';
     if (!isYoutubeUrl(streamUrl)) {
       return _DirectStreamPlayerScreen(
-        key: ValueKey(streamUrl),
         title: title,
         streamUrl: streamUrl,
-        isPrime: isPrime,
+        isPrime: widget.isPrime,
+        episodeMenu: _episodeMenu(),
       );
     }
 
     final videoId = youtubeVideoId(streamUrl);
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(title: Text(title, maxLines: 1)),
+      appBar: AppBar(
+        title: Text(title, maxLines: 1),
+        actions: [if (_episodeMenu() case final menu?) menu],
+      ),
       body: Center(
         child: videoId == null
             ? const Text('Geçersiz veya desteklenmeyen YouTube video adresi.')
@@ -54,11 +111,13 @@ class _DirectStreamPlayerScreen extends StatefulWidget {
     required this.title,
     required this.streamUrl,
     required this.isPrime,
+    this.episodeMenu,
   });
 
   final String title;
   final String streamUrl;
   final bool isPrime;
+  final Widget? episodeMenu;
 
   @override
   State<_DirectStreamPlayerScreen> createState() =>
@@ -76,6 +135,8 @@ class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
   bool _audioEnabled = true;
   bool _dataSaver = false;
   String? _errorMessage;
+  Future<void> _openQueue = Future.value();
+  int _openGeneration = 0;
 
   @override
   void initState() {
@@ -86,18 +147,31 @@ class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
             'Bu demo yayın şu anda açılamıyor. İnternet bağlantınızı kontrol edin.');
       }
     });
-    _openStream();
+    _queueStream(widget.streamUrl);
   }
 
-  Future<void> _openStream() async {
-    try {
-      await _player.open(Media(widget.streamUrl));
-    } catch (_) {
-      if (mounted) {
-        setState(() => _errorMessage =
-            'Bu demo yayın şu anda açılamıyor. İnternet bağlantınızı kontrol edin.');
-      }
+  @override
+  void didUpdateWidget(covariant _DirectStreamPlayerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.streamUrl != oldWidget.streamUrl) {
+      _errorMessage = null;
+      _queueStream(widget.streamUrl);
     }
+  }
+
+  void _queueStream(String url) {
+    final generation = ++_openGeneration;
+    _openQueue = _openQueue.then((_) async {
+      if (!mounted || generation != _openGeneration) return;
+      try {
+        await _player.open(Media(url));
+      } catch (_) {
+        if (mounted && generation == _openGeneration) {
+          setState(() => _errorMessage =
+              'Bu demo yayın şu anda açılamıyor. İnternet bağlantınızı kontrol edin.');
+        }
+      }
+    });
   }
 
   @override
@@ -165,6 +239,7 @@ class _DirectStreamPlayerScreenState extends State<_DirectStreamPlayerScreen> {
                     onPressed: () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.arrow_back),
                   ),
+                  if (widget.episodeMenu != null) widget.episodeMenu!,
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

@@ -11,9 +11,10 @@
     {
       "id": "pd_001",
       "title": "Night of the Living Dead (Yaşayan Ölülerin Gecesi)",
-      "description": "Korku sinemasının kültleşmiş, telif süresi dolmuş efsanevi klasiği.",
-      "poster": "https://wikimedia.org",
+      "description": "Bir grup insan, ölülerin yeniden canlandığı bir gecede çiftlik evine sığınır. 1968 tarihli ABD korku klasiği; ABD'de kamu malı olarak kabul edilir.",
+      "poster": "https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead.gif",
       "stream_url": "https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead_512kb.mp4",
+      "source_url": "https://archive.org/details/night_of_the_living_dead",
       "type": "movie",
       "category": "Bilim Kurgu & Korku",
       "year": 1968,
@@ -21,28 +22,114 @@
       "is_trailer": false
     },
     {
-      "id": "pd_002",
-      "title": "Plan 9 from Outer Space",
-      "description": "Uzaylıların dünyayı ele geçirme planını konu alan kült bilim kurgu klasiği.",
-      "poster": "https://wikimedia.org",
-      "stream_url": "https://archive.org/download/Plan_9_from_Outer_Space_1959/Plan_9_from_Outer_Space_1959_512kb.mp4",
+      "id": "cc_001",
+      "title": "Big Buck Bunny",
+      "description": "Ormanda yaşayan iri bir tavşan, kendisine sataşan küçük hayvanlara karşılık vermeye karar verir. (CC) Blender Foundation | peach.blender.org. Creative Commons Atıf 3.0: https://creativecommons.org/licenses/by/3.0/",
+      "poster": "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg",
+      "stream_url": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+      "source_url": "https://peach.blender.org/",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
       "type": "movie",
-      "category": "Bilim Kurgu & Korku",
-      "year": 1959,
+      "category": "Çizgi Film & Animasyon",
+      "year": 2008,
       "is_prime": false,
       "is_trailer": false
     },
     {
-      "id": "pd_003",
-      "title": "Superman: The Mechanical Monsters",
-      "description": "1941 yapımı klasik Superman animasyon serisinin efsane bölümü.",
-      "poster": "https://wikimedia.org",
-      "stream_url": "https://archive.org/download/superman_mechanical_monsters/superman_mechanical_monsters_512kb.mp4",
-      "type": "series",
+      "id": "cc_002",
+      "title": "Sintel",
+      "description": "Genç Sintel, dost olduğu ejderha yavrusunu bulmak için tehlikeli bir yolculuğa çıkar. (CC) Blender Foundation | durian.blender.org. Creative Commons Atıf 3.0: https://creativecommons.org/licenses/by/3.0/",
+      "poster": "https://i.ytimg.com/vi/eRsGyueVLvQ/hqdefault.jpg",
+      "stream_url": "https://www.youtube.com/watch?v=eRsGyueVLvQ",
+      "source_url": "https://durian.blender.org/",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "type": "movie",
       "category": "Çizgi Film & Animasyon",
-      "year": 1941,
+      "year": 2010,
       "is_prime": false,
       "is_trailer": false
+    },
+    {
+      "id": "cc_004",
+      "title": "Tears of Steel",
+      "description": "Canlı çekim ve bilgisayar efektlerini birleştiren bilim kurgu kısa filminde bir grup insan, robotların yol açtığı yıkımı durdurmaya çalışır. (CC) Blender Foundation | mango.blender.org. Creative Commons Atıf 3.0: https://creativecommons.org/licenses/by/3.0/",
+      "poster": "https://i.ytimg.com/vi/R6MlUcmOul8/hqdefault.jpg",
+      "stream_url": "https://www.youtube.com/watch?v=R6MlUcmOul8",
+      "source_url": "https://studio.blender.org/projects/tears-of-steel/",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "type": "movie",
+      "category": "Bilim Kurgu & Korku",
+      "year": 2012,
+      "is_prime": false,
+      "is_trailer": false
+    },
+    {
+      "id": "cc_006",
+      "title": "Spring",
+      "description": "Genç bir çoban ve köpeği, yaşam döngüsünü sürdürmek için kadim ruhlarla yüzleşir. (CC) Blender Foundation | studio.blender.org. Creative Commons Atıf 4.0: https://creativecommons.org/licenses/by/4.0/",
+      "poster": "https://i.ytimg.com/vi/WhWc3b3KhnY/hqdefault.jpg",
+      "stream_url": "https://www.youtube.com/watch?v=WhWc3b3KhnY",
+      "source_url": "https://studio.blender.org/projects/spring/pages/about/",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "type": "movie",
+      "category": "Çizgi Film & Animasyon",
+      "year": 2019,
+      "is_prime": false,
+      "is_trailer": false
+    },
+    {
+      "id": "cc_007",
+      "title": "Coffee Run",
+      "description": "Genç bir kadın, sona eren ilişkisine dair anılar arasında hızla yol alır. (CC) Blender Foundation | studio.blender.org. Creative Commons Atıf 4.0: https://creativecommons.org/licenses/by/4.0/",
+      "poster": "https://i.ytimg.com/vi/PVGeM40dABA/hqdefault.jpg",
+      "stream_url": "https://www.youtube.com/watch?v=PVGeM40dABA",
+      "source_url": "https://studio.blender.org/projects/coffee-run/pages/licensing/",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "type": "movie",
+      "category": "Çizgi Film & Animasyon",
+      "year": 2020,
+      "is_prime": false,
+      "is_trailer": false
+    },
+    {
+      "id": "cc_005",
+      "title": "Caminandes",
+      "description": "Patagonya'da yaşayan lama Koro'nun eğlenceli maceraları. Kısa filmler izleme kolaylığı için tek grupta sıralanmıştır. (CC) Blender Foundation | caminandes.com. Creative Commons Atıf 3.0: https://creativecommons.org/licenses/by/3.0/",
+      "poster": "https://i.ytimg.com/vi/JOhiWY7XmoY/hqdefault.jpg",
+      "stream_url": "https://www.youtube.com/watch?v=JOhiWY7XmoY",
+      "source_url": "https://www.caminandes.com/",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "type": "series",
+      "category": "Çizgi Film & Animasyon",
+      "year": 2013,
+      "is_prime": false,
+      "is_trailer": false,
+      "seasons": [
+        {
+          "number": 1,
+          "title": "Kısa filmler",
+          "episodes": [
+            {
+              "number": 1,
+              "title": "Llama Drama",
+              "thumbnail": "https://i.ytimg.com/vi/JOhiWY7XmoY/hqdefault.jpg",
+              "stream_url": "https://www.youtube.com/watch?v=JOhiWY7XmoY"
+            },
+            {
+              "number": 2,
+              "title": "Gran Dillama",
+              "thumbnail": "https://i.ytimg.com/vi/Z4C82eyhwgU/hqdefault.jpg",
+              "stream_url": "https://www.youtube.com/watch?v=Z4C82eyhwgU"
+            },
+            {
+              "number": 3,
+              "title": "Llamigos",
+              "thumbnail": "https://i.ytimg.com/vi/SkVqJ1SGeL0/hqdefault.jpg",
+              "stream_url": "https://www.youtube.com/watch?v=SkVqJ1SGeL0"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
