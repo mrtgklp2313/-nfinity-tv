@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../models/demo_media.dart';
 import '../services/saved_media_service.dart';
 import '../services/share_service.dart';
 import '../services/tmdb_service.dart';
 import '../widgets/comments_and_likes.dart';
+import 'player_screen.dart';
+import 'youtube_video_id.dart';
 
 class TmdbDetailScreen extends StatefulWidget {
   const TmdbDetailScreen({
@@ -24,11 +25,10 @@ class TmdbDetailScreen extends StatefulWidget {
 class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
   final _service = TmdbService();
   late Future<DemoMedia> _details;
-  Future<String?>? _trailer;
   bool _isSaved = false;
-  WebViewController? _youtubeController;
-  String? _youtubeKey;
-  Object? _trailerPlayerError;
+  bool _loadingTrailer = false;
+  String? _trailerKey;
+  String? _trailerError;
 
   @override
   void initState() {
@@ -87,31 +87,37 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
     );
   }
 
-  void _startTrailer() {
-    if (_trailer != null) return;
-    setState(() => _trailer = _service.fetchYoutubeTrailer(widget.media));
-  }
-
-  Future<void> _loadTrailerPlayer(String key) async {
-    if (_youtubeKey == key) return;
-    final controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted);
+  Future<void> _startTrailer() async {
+    if (_loadingTrailer) return;
+    setState(() {
+      _loadingTrailer = true;
+      _trailerError = null;
+    });
     try {
-      await controller.loadRequest(
-        Uri.https(
-          'www.youtube-nocookie.com',
-          '/embed/$key',
-          const {'autoplay': '1', 'playsinline': '1', 'rel': '0'},
+      final key =
+          _trailerKey ?? await _service.fetchYoutubeTrailer(widget.media);
+      if (!mounted) return;
+      if (key == null ||
+          youtubeVideoIdFromUrl('https://www.youtube.com/watch?v=$key') ==
+              null) {
+        setState(() => _trailerError = 'Resmi YouTube fragmanı bulunamadı.');
+        return;
+      }
+      setState(() => _trailerKey = key);
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => PlayerScreen(
+            title: '${widget.media.title} · Fragman',
+            streamUrl: 'https://www.youtube.com/watch?v=$key',
+            isPrime: widget.isPrime,
+          ),
         ),
       );
-      if (!mounted) return;
-      setState(() {
-        _youtubeKey = key;
-        _youtubeController = controller;
-      });
     } on Exception catch (error) {
       if (!mounted) return;
-      setState(() => _trailerPlayerError = error);
+      setState(() => _trailerError = 'Fragman alınamadı: $error');
+    } finally {
+      if (mounted) setState(() => _loadingTrailer = false);
     }
   }
 
@@ -207,46 +213,19 @@ class _TmdbDetailScreenState extends State<TmdbDetailScreen> {
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
-                onPressed: _startTrailer,
-                icon: const Icon(Icons.play_arrow),
+                onPressed: _loadingTrailer ? null : _startTrailer,
+                icon: _loadingTrailer
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow),
                 label: const Text('Fragmanı İzle'),
               ),
-              if (_trailer != null)
-                FutureBuilder<String?>(
-                  future: _trailer,
-                  builder: (context, trailerSnapshot) {
-                    if (trailerSnapshot.hasError) {
-                      return Text(
-                        'Fragman alınamadı: ${trailerSnapshot.error}',
-                      );
-                    }
-                    if (_trailerPlayerError != null) {
-                      return Text(
-                        'YouTube oynatıcı açılamadı: $_trailerPlayerError',
-                      );
-                    }
-                    if (!trailerSnapshot.hasData) {
-                      return const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    final key = trailerSnapshot.data;
-                    if (key == null) {
-                      return const Text('Resmi YouTube fragmanı bulunamadı.');
-                    }
-                    if (_youtubeController == null) {
-                      _loadTrailerPlayer(key);
-                      return const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    return SizedBox(
-                      height: 230,
-                      child: WebViewWidget(controller: _youtubeController!),
-                    );
-                  },
+              if (_trailerError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_trailerError!),
                 ),
               const SizedBox(height: 20),
               CommentsAndLikes(

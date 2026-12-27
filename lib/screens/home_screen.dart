@@ -11,6 +11,7 @@ import '../services/share_service.dart';
 import '../services/tmdb_service.dart';
 import '../widgets/comments_and_likes.dart';
 import '../widgets/tmdb_category_section.dart';
+import 'pairing_screen.dart';
 import 'prime_screen.dart';
 import 'tmdb_detail_screen.dart';
 
@@ -61,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen>
       );
     }
   }
+
   Future<void> _checkForUpdate() async {
     try {
       final update = await AppUpdateService.checkForUpdate();
@@ -139,23 +141,43 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final compactAppBar = MediaQuery.sizeOf(context).width < 420;
     return Scaffold(
       appBar: AppBar(
         title: const Text(
           'INFINITY TV',
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.8),
         ),
         actions: [
+          IconButton(
+            tooltip: 'TV / Masaüstü bağlantısı',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const PairingScreen()),
+            ),
+            icon: const Icon(Icons.devices_outlined),
+          ),
           IconButton(
             tooltip: 'Uygulamayı Paylaş',
             onPressed: _shareApp,
             icon: const Icon(Icons.share_outlined),
           ),
-          TextButton.icon(
-            onPressed: _openPrime,
-            icon: Icon(_isPrime ? Icons.workspace_premium : Icons.diamond_outlined),
-            label: Text(_isPrime ? 'Prime' : 'Prime ol'),
-          ),
+          if (compactAppBar)
+            IconButton(
+              tooltip: _isPrime ? 'Prime' : 'Prime ol',
+              onPressed: _openPrime,
+              icon: Icon(
+                _isPrime ? Icons.workspace_premium : Icons.diamond_outlined,
+              ),
+            )
+          else
+            TextButton.icon(
+              onPressed: _openPrime,
+              icon: Icon(
+                _isPrime ? Icons.workspace_premium : Icons.diamond_outlined,
+              ),
+              label: Text(_isPrime ? 'Prime' : 'Prime ol'),
+            ),
           IconButton(
             tooltip: 'Ayarlar',
             onPressed: () => _showSettings(context),
@@ -185,7 +207,10 @@ class _HomeScreenState extends State<HomeScreen>
             child: TabBarView(
               controller: _tabs,
               children: [
-                _DiscoverTab(isPrime: _isPrime),
+                _DiscoverTab(
+                  isPrime: _isPrime,
+                  onWatchLater: () => _tabs.animateTo(2),
+                ),
                 const _ComingSoonTab(),
                 const _WatchLaterTab(),
               ],
@@ -223,6 +248,19 @@ class _HomeScreenState extends State<HomeScreen>
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.devices_outlined),
+                title: const Text('TV / Masaüstü bağlantısı'),
+                subtitle: const Text('Bağlantı durumu hakkında bilgi'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PairingScreen(),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.privacy_tip_outlined),
                 title: const Text('Gizlilik ve destek'),
                 subtitle: const Text('Demo içerik uygulaması'),
@@ -253,8 +291,9 @@ class _HomeScreenState extends State<HomeScreen>
 }
 
 class _DiscoverTab extends StatefulWidget {
-  const _DiscoverTab({required this.isPrime});
+  const _DiscoverTab({required this.isPrime, required this.onWatchLater});
   final bool isPrime;
+  final VoidCallback onWatchLater;
 
   @override
   State<_DiscoverTab> createState() => _DiscoverTabState();
@@ -273,19 +312,40 @@ class _DiscoverTabState extends State<_DiscoverTab> {
     return RefreshIndicator(
       onRefresh: _refreshCatalog,
       child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              'Açık kaynak demolar',
-              style: Theme.of(context).textTheme.headlineSmall,
+            _DiscoverHero(
+              isPrime: widget.isPrime,
+              onWatchLater: widget.onWatchLater,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 16),
             Text(
-              'Telif açısından güvenli, ücretsiz ve yasal demo içerikler. '
-              'This product uses the TMDB API but is not endorsed or certified by TMDB.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.white70,
-                  ),
+              'Kategorilere göz at',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final category in TmdbCategory.homeCategories)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        label: Text(category.title),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => TmdbCategoryScreen(
+                              category: category,
+                              isPrime: widget.isPrime,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             for (final category in TmdbCategory.homeCategories)
@@ -300,7 +360,93 @@ class _DiscoverTabState extends State<_DiscoverTab> {
             ),
             const SizedBox(height: 16),
             const CommentsAndLikes(),
+            const SizedBox(height: 16),
+            Text(
+              'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Colors.white70,
+                  ),
+            ),
           ],
+      ),
+    );
+  }
+}
+
+class _DiscoverHero extends StatelessWidget {
+  const _DiscoverHero({required this.isPrime, required this.onWatchLater});
+
+  final bool isPrime;
+  final VoidCallback onWatchLater;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF353269), Color(0xFF1B1D30)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.movie_filter_outlined, color: theme.colorScheme.primaryContainer),
+          const SizedBox(height: 12),
+          Text(
+            'Telifsiz Katalog',
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Ücretsiz ve yasal demo içerik seçkisine göz at.',
+            style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => _PublicCatalogScreen(isPrime: isPrime),
+                  ),
+                ),
+                icon: const Icon(Icons.play_circle_outline),
+                label: const Text('İzlenecek içerikleri bul'),
+              ),
+              OutlinedButton.icon(
+                onPressed: onWatchLater,
+                icon: const Icon(Icons.bookmark_border),
+                label: const Text('Sonra İzle listesi'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PublicCatalogScreen extends StatelessWidget {
+  const _PublicCatalogScreen({required this.isPrime});
+
+  final bool isPrime;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Telifsiz Katalog')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [PublicDomainSection(isPrime: isPrime)],
       ),
     );
   }

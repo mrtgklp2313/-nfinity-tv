@@ -44,5 +44,10 @@
       "is_prime": false,
       "is_trailer": false
     }
-  ]
+  ],
+  "tmdb": {
+    "categories": {},
+    "details": {},
+    "search": {}
+  }
 }
