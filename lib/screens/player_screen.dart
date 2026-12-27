@@ -192,6 +192,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 builder: (context, snapshot) {
                   final playing = snapshot.data ?? false;
                   return IconButton(
+                    autofocus: true,
                     tooltip: playing ? 'Duraklat' : 'Oynat',
                     onPressed: _player.playOrPause,
                     icon: Icon(playing ? Icons.pause : Icons.play_arrow),

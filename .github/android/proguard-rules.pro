@@ -1,0 +1,4 @@
+-keep class androidx.work.** { *; }
+-keep class com.alexmercerind.media_kit.** { *; }
+-keep class com.alexmercerind.media_kit_video.** { *; }
+-keep class com.alexmercerind.media_kit_libs_video.** { *; }

@@ -56,7 +56,24 @@ jobs:
               if content.count(old) != 1:
                   raise ValueError(f"Expected one {old!r} in {build_file}")
               content = content.replace(old, new)
+          release = "release {"
+          if content.count(release) != 1:
+              raise ValueError(f"Expected one {release!r} in {build_file}")
+          content = content.replace(
+              release,
+              release + """
+                  isMinifyEnabled = false
+                  isShrinkResources = false
+                  proguardFiles(
+                      getDefaultProguardFile("proguard-android-optimize.txt"),
+                      "proguard-rules.pro"
+                  )
+          """,
+          )
           build_file.write_text(content)
+          Path("android/app/proguard-rules.pro").write_text(
+              Path(".github/android/proguard-rules.pro").read_text()
+          )
           PY
 
       - name: Enable secure window and Android TV features
@@ -185,8 +202,7 @@ jobs:
         run: flutter analyze --no-fatal-infos
 
       - name: Build release APK
-        run: flutter build apk --release --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }} --no-shrink
-        
+        run: flutter build apk --release --no-shrink --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
