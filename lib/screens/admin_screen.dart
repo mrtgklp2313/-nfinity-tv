@@ -4,40 +4,64 @@ import 'package:flutter/services.dart';
 import '../services/admin_service.dart';
 
 Future<bool> showAdminPinPrompt(BuildContext context) async {
-  final controller = TextEditingController();
-  var incorrect = false;
   final result = await showDialog<bool>(
     context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: const Text('Yönetici PIN'),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-          decoration: InputDecoration(errorText: incorrect ? 'Yanlış PIN' : null),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('İptal')),
-          FilledButton(
-            onPressed: () async {
-              final valid = await AdminService.checkPin(controller.text);
-              if (!context.mounted) return;
-              if (valid) {
-                Navigator.pop(context, true);
-              } else {
-                setState(() => incorrect = true);
-              }
-            },
-            child: const Text('Giriş'),
-          ),
-        ],
-      ),
-    ),
+    builder: (_) => const _AdminPinDialog(),
   );
-  controller.dispose();
   return result ?? false;
+}
+
+class _AdminPinDialog extends StatefulWidget {
+  const _AdminPinDialog();
+
+  @override
+  State<_AdminPinDialog> createState() => _AdminPinDialogState();
+}
+
+class _AdminPinDialogState extends State<_AdminPinDialog> {
+  final _controller = TextEditingController();
+  bool _incorrect = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Yönetici PIN'),
+      content: TextField(
+        controller: _controller,
+        obscureText: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(4),
+        ],
+        decoration: InputDecoration(errorText: _incorrect ? 'Yanlış PIN' : null),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('İptal'),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final valid = await AdminService.checkPin(_controller.text);
+            if (!context.mounted) return;
+            if (valid) {
+              Navigator.pop(context, true);
+            } else {
+              setState(() => _incorrect = true);
+            }
+          },
+          child: const Text('Giriş'),
+        ),
+      ],
+    );
+  }
 }
 
 class AdminScreen extends StatefulWidget {

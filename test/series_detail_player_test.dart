@@ -6,8 +6,6 @@ import 'package:infinity_tv/screens/player_screen.dart';
 import 'package:infinity_tv/screens/tmdb_detail_screen.dart';
 
 void main() {
-  setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.linux);
-  tearDown(() => debugDefaultTargetPlatformOverride = null);
   const first = DemoEpisode(
     number: 1,
     title: 'İlk bölüm',
@@ -73,6 +71,8 @@ void main() {
   });
 
   testWidgets('selects seasons and shows unavailable episodes', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.physicalSize = const Size(1200, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -94,6 +94,8 @@ void main() {
   });
 
   testWidgets('published media detail can update the home watchlist', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     bool? saved;
     await tester.pumpWidget(MaterialApp(
       home: TmdbDetailScreen(
@@ -112,6 +114,8 @@ void main() {
   });
 
   testWidgets('switches episodes without leaving the player', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await tester.pumpWidget(MaterialApp(
       home: PlayerScreen(
         title: 'Dizi',
@@ -132,6 +136,8 @@ void main() {
 
   testWidgets('primary play opens the first playable episode with the menu',
       (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.physicalSize = const Size(1200, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
