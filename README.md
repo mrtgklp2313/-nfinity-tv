@@ -42,6 +42,7 @@ Only add streams you are authorized to distribute or view.
 ```sh
 flutter create --platforms=android .
 flutter pub get
+flutter analyze
 flutter test
 flutter build apk --release --no-shrink
 ```
@@ -51,3 +52,19 @@ the API key is not needed in the app build. The APK workflow configures the
 generated Android project with shrinking
 disabled and enables `FLAG_SECURE`. Locally generated Android projects do not
 include those workflow-specific settings.
+
+The App Bundle workflow runs on pushes to `ana` and can also be started
+manually. Configure all four repository Actions secrets `KEYSTORE_BASE64`
+(base64-encoded upload keystore), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and
+`KEY_PASSWORD` to sign `infinity-tv-aab` with the upload key. Without all four,
+the bundle uses the debug key and is **not suitable for Google Play**. Keep the
+upload key safe and use the same key for future updates. The application ID is
+`com.infinitytv.app`; the version name and code come from `pubspec.yaml`.
+Increment the build number after `+` for each Play upload.
+
+Configure GitHub Pages to publish the `docs/` folder on `ana` before using
+`https://mrtgklp2313.github.io/-nfinity-tv/privacy-policy.html` in Play Console.
+The app's current feedback address (`destek@infinitytv.example`) is a
+placeholder, not a working mailbox: replace it in the app and policy with a
+real support address before publication. Review the policy, data-safety
+disclosures, and the workflow's AdMob test app ID for the production release.

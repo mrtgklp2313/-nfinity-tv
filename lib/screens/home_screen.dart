@@ -499,6 +499,24 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       actions: [
                         TextButton(
+                          onPressed: () async {
+                            final opened = await launchUrl(
+                              Uri.parse(
+                                'https://mrtgklp2313.github.io/-nfinity-tv/privacy-policy.html',
+                              ),
+                              mode: LaunchMode.externalApplication,
+                            );
+                            if (!opened && context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Gizlilik politikası açılamadı.'),
+                                ),
+                              );
+                            }
+                          },
+                          child: const Text('Politikayı web sitesinde aç'),
+                        ),
+                        TextButton(
                           onPressed: () => Navigator.of(dialogContext).pop(),
                           child: const Text('Kapat'),
                         ),
