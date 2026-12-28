@@ -6,7 +6,6 @@ import 'package:http/http.dart' as http;
 
 import '../models/demo_media.dart';
 import '../video/youtube_video_id.dart';
-import 'tmdb_config.dart';
 
 export 'tmdb_config.dart';
 
