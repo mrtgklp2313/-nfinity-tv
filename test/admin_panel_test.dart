@@ -69,6 +69,8 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Başlık'), 'Film');
     await tester.enterText(find.widgetWithText(TextFormField, 'Kategori'), 'Drama');
     await tester.enterText(find.widgetWithText(TextFormField, 'Yayın / YouTube URL'), 'https://example.com/video.mp4');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
     await tester.ensureVisible(find.text('Kaydet'));
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
@@ -76,6 +78,8 @@ void main() {
     await tester.tap(find.text('Film'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, 'Başlık'), 'Edited');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
     await tester.ensureVisible(find.text('Kaydet'));
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
@@ -152,10 +156,13 @@ void main() {
     await tester.ensureVisible(find.text('Dizi'));
     await tester.tap(find.text('Dizi'));
     await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
     await tester.ensureVisible(find.text('Kaydet'));
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Dizi için en az bir sezon'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     await tester.ensureVisible(find.text('Sezon ekle'));
     await tester.tap(find.text('Sezon ekle'));
     await tester.pumpAndSettle();
@@ -172,6 +179,8 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Bölüm yayın URL'), 'https://example.com/pilot.mp4');
     await tester.ensureVisible(find.widgetWithText(TextFormField, 'Süre dakika (isteğe bağlı)'));
     await tester.enterText(find.widgetWithText(TextFormField, 'Süre dakika (isteğe bağlı)'), '42');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
     await tester.ensureVisible(find.text('Kaydet'));
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();

@@ -46,13 +46,12 @@ void main() {
       duration: Duration(minutes: 5),
     ));
     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
     final card = find.text('Resume Series · 3. Sezon 7. Bölüm');
     await tester.ensureVisible(card);
     await tester.pump();
     await tester.tap(card);
-    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
     final player = tester.widget<PlayerScreen>(find.byType(PlayerScreen));
     expect(player.initialSeasonIndex, 0);
     expect(player.initialEpisodeIndex, 0);

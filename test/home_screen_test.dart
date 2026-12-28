@@ -31,8 +31,13 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Ayarlar'));
     await tester.pump(const Duration(milliseconds: 350));
-    await tester.ensureVisible(find.text('Gizlilik Politikası'));
-    await tester.tap(find.text('Gizlilik Politikası'));
+    final privacyTile = find.widgetWithText(ListTile, 'Gizlilik Politikası');
+    await tester.scrollUntilVisible(
+      privacyTile,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(privacyTile);
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Politikayı web sitesinde aç'), findsOneWidget);
@@ -55,10 +60,9 @@ void main() {
     ]);
 
     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sonra İzle').first);
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(find.text('Saved Catalog Movie'), findsOneWidget);
   });
