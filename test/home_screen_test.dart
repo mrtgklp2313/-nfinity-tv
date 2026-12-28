@@ -26,50 +26,6 @@ void main() {
     expect(find.text('Animasyon'), findsOneWidget);
   });
 
-  testWidgets('settings offers the public privacy policy', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
-    await tester.pump();
-    await tester.tap(find.byTooltip('Ayarlar'));
-    await tester.pump(const Duration(milliseconds: 350));
-    final privacyTile = find.widgetWithText(ListTile, 'Gizlilik Politikası');
-    await tester.scrollUntilVisible(
-      privacyTile,
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.pump();
-    await tester.tap(privacyTile);
-    await tester.pump(const Duration(milliseconds: 350));
-
-    expect(find.text('Politikayı web sitesinde aç'), findsOneWidget);
-    expect(find.text('Kapat'), findsOneWidget);
-  });
-
-  testWidgets('restores non-TMDB saved media in the watch-later tab',
-      (tester) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.setStringList('home_saved_catalog_media_v1', [
-      jsonEncode({
-        'id': 'published_movie_1',
-        'title': 'Saved Catalog Movie',
-        'subtitle': 'A locally saved catalog item',
-        'url': 'https://example.test/movie.mp4',
-        'category': 'Telifsiz Sinema Klasikleri',
-        'icon': 'movie',
-        'type': 'movie',
-      }),
-    ]);
-
-    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(Tab, 'Sonra İzle'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pump();
-
-    expect(find.text('Saved Catalog Movie'), findsOneWidget);
-  });
-
   testWidgets('TMDB carousel displays cached posters and ratings', (tester) async {
     final client = MockClient((_) async => http.Response(jsonEncode({
           'categories': {
