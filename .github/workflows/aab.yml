@@ -1,0 +1,17 @@
+name: Build Flutter App Bundle
+
+on:
+  push:
+    branches:
+      - ana
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-aab:
+    uses: ./.github/workflows/apk.yml
+    with:
+      bundle: true
+    secrets: inherit

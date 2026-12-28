@@ -26,6 +26,19 @@ void main() {
     expect(find.text('Animasyon'), findsOneWidget);
   });
 
+  testWidgets('settings offers the public privacy policy', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Ayarlar'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.ensureVisible(find.text('Gizlilik Politikası'));
+    await tester.tap(find.text('Gizlilik Politikası'));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(find.text('Politikayı web sitesinde aç'), findsOneWidget);
+    expect(find.text('Kapat'), findsOneWidget);
+  });
+
   testWidgets('restores non-TMDB saved media in the watch-later tab',
       (tester) async {
     final preferences = await SharedPreferences.getInstance();

@@ -8,6 +8,11 @@ on:
     branches:
       - ana
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      bundle:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,7 +39,7 @@ jobs:
           cache: true
 
       - name: Generate Android platform files
-        run: flutter create --platforms=android --org com.example .
+        run: flutter create --platforms=android --org com.infinitytv .
 
       - name: Remove generated sample widget test
         run: python -c "from pathlib import Path; Path('test/widget_test.dart').unlink(missing_ok=True)"
@@ -47,6 +52,8 @@ jobs:
           build_file = Path("android/app/build.gradle.kts")
           content = build_file.read_text()
           settings = {
+              'applicationId = "com.infinitytv.infinity_tv"':
+                  'applicationId = "com.infinitytv.app"',
               "compileSdk = flutter.compileSdkVersion":
                   "compileSdk = maxOf(flutter.compileSdkVersion, 36)",
               "minSdk = flutter.minSdkVersion":
@@ -56,6 +63,29 @@ jobs:
               if content.count(old) != 1:
                   raise ValueError(f"Expected one {old!r} in {build_file}")
               content = content.replace(old, new)
+          build_types = "buildTypes {"
+          if content.count(build_types) != 1:
+              raise ValueError(f"Expected one {build_types!r} in {build_file}")
+          content = content.replace(build_types, """
+          signingConfigs {
+              if (System.getenv("KEYSTORE_PATH") != null) {
+                  create("upload") {
+                      storeFile = file(System.getenv("KEYSTORE_PATH"))
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                  }
+              }
+          }
+          """ + build_types)
+          debug_signing = 'signingConfig = signingConfigs.getByName("debug")'
+          if content.count(debug_signing) != 1:
+              raise ValueError(f"Expected one {debug_signing!r} in {build_file}")
+          content = content.replace(
+              debug_signing,
+              'signingConfig = signingConfigs.getByName('
+              'if (System.getenv("KEYSTORE_PATH") != null) "upload" else "debug")',
+          )
           release = "release {"
           if content.count(release) != 1:
               raise ValueError(f"Expected one {release!r} in {build_file}")
@@ -195,20 +225,48 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      
-  
-
-      
-        
-      
-    
+      - name: Analyze and test
+        run: |
+          flutter analyze
+          flutter test
 
       - name: Build release APK
-        run: flutter build apk --release --no-shrink --dart-define=TMDB_API_KEY=${{ secrets.TMDB_API_KEY }}
+        if: ${{ !inputs.bundle }}
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: flutter build apk --release --no-shrink --dart-define="TMDB_API_KEY=$TMDB_API_KEY"
 
       - name: Upload APK
+        if: ${{ !inputs.bundle }}
         uses: actions/upload-artifact@v4
         with:
           name: iptv-studio-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Build release App Bundle
+        if: ${{ inputs.bundle }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            export KEYSTORE_PATH="$RUNNER_TEMP/infinity-tv-upload.keystore"
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          else
+            echo "::warning::Upload signing secrets are incomplete; the bundle will use the debug key and cannot be submitted to Google Play."
+          fi
+          flutter build appbundle --release --no-shrink --dart-define="TMDB_API_KEY=$TMDB_API_KEY"
+
+      - name: Upload App Bundle
+        if: ${{ inputs.bundle }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: infinity-tv-aab
+          path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
