@@ -59,9 +59,12 @@ void main() {
       }),
     });
     await openScreen(tester);
-    await tester.ensureVisible(
+    await tester.scrollUntilVisible(
       find.text('Demoyu sıfırla ve yeni kod oluştur'),
+      200,
+      scrollable: find.byType(Scrollable),
     );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Demoyu sıfırla ve yeni kod oluştur'));
     await tester.pumpAndSettle();
 
@@ -70,6 +73,8 @@ void main() {
     expect(saved['code'], isNot('000001'));
     expect(saved['code'], matches(RegExp(r'^\d{6}$')));
     expect(saved['simulated'], isFalse);
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
     expect(find.text(saved['code'] as String), findsOneWidget);
     expect(
       tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,

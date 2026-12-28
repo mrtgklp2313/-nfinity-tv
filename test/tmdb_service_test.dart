@@ -170,7 +170,8 @@ void main() {
       };
       final client =
           MockClient((_) async =>
-              http.Response.bytes(utf8.encode(jsonEncode(catalog)), 200));
+              http.Response.bytes(utf8.encode(jsonEncode(catalog)), 200,
+                  headers: {'content-type': 'application/json; charset=utf-8'}));
       addTearDown(client.close);
       final service = TmdbService(client: client);
 

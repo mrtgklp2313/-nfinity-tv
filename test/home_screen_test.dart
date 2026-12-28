@@ -37,6 +37,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.pump();
     await tester.tap(privacyTile);
     await tester.pump(const Duration(milliseconds: 350));
 
@@ -60,9 +61,11 @@ void main() {
     ]);
 
     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Sonra İzle').first);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.tap(find.widgetWithText(Tab, 'Sonra İzle'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     expect(find.text('Saved Catalog Movie'), findsOneWidget);
   });

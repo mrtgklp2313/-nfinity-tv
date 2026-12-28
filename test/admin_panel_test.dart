@@ -182,6 +182,7 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump();
     await tester.ensureVisible(find.text('Kaydet'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Kaydet'));
     await tester.pumpAndSettle();
     final episode = (await AdminService.loadMedia()).single.seasons.single.episodes.single;
