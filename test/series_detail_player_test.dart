@@ -112,7 +112,7 @@ void main() {
   });
 
   testWidgets('switches episodes without leaving the player', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
+    await tester.pumpWidget(MaterialApp(
       home: PlayerScreen(
         title: 'Dizi',
         streamUrl: first.streamUrl,
