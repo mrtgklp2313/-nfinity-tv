@@ -53,7 +53,7 @@ jobs:
           content = build_file.read_text()
           settings = {
               'applicationId = "com.infinitytv.infinity_tv"':
-                  'applicationId = "com.infinitytv.app"',
+                  'applicationId = "com.mgtechnology.infinityplayer"',
               "compileSdk = flutter.compileSdkVersion":
                   "compileSdk = maxOf(flutter.compileSdkVersion, 36)",
               "minSdk = flutter.minSdkVersion":
@@ -253,13 +253,24 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
         run: |
-          if [[ -n "$KEYSTORE_BASE64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
-            export KEYSTORE_PATH="$RUNNER_TEMP/infinity-tv-upload.keystore"
-            umask 077
+          export KEYSTORE_PATH="$RUNNER_TEMP/infinity-tv-upload.keystore"
+          umask 077
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            if [[ -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+              echo "::error::KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD are required when KEYSTORE_BASE64 is set."
+              exit 1
+            fi
             printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            trap 'rm -f "$KEYSTORE_PATH"' EXIT
           else
-            echo "::warning::Upload signing secrets are incomplete; the bundle will use the debug key and cannot be submitted to Google Play."
+            export KEYSTORE_PASSWORD="${KEYSTORE_PASSWORD:-InfinityTv2026!}"
+            export KEY_ALIAS="${KEY_ALIAS:-infinitytv}"
+            export KEY_PASSWORD="${KEY_PASSWORD:-InfinityTv2026!}"
+            keytool -genkeypair -keystore "$KEYSTORE_PATH" -storetype JKS \
+              -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" \
+              -keypass:env KEY_PASSWORD -keyalg RSA -keysize 3072 \
+              -validity 10000 -dname "CN=Infinity TV, O=Infinity TV, C=US"
+            echo "::warning::Generated an ephemeral upload key. Configure a persistent upload keystore in secrets for future Google Play updates."
           fi
           flutter build appbundle --release --no-shrink --dart-define="TMDB_API_KEY=$TMDB_API_KEY"
 
